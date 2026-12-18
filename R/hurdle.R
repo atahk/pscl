@@ -649,16 +649,17 @@ predict.hurdle <- function(object, newdata, type = c("response", "prob", "count"
       rval <- matrix(NA, nrow = length(mu), ncol = nUnique)
       dimnames(rval) <- list(rownames(X), yUnique)
       
-      rval[,1] <- 1 - exp(p0_zero)
+      for(i in which(yUnique == 0)) rval[,i] <- 1 - exp(p0_zero)
+      nonzero <- which(yUnique != 0)
       switch(object$dist$count,
              "poisson" = {
-               for(i in 2:nUnique) rval[,i] <- exp(logphi + dpois(yUnique[i], lambda = mu, log = TRUE))
+               for(i in nonzero) rval[,i] <- exp(logphi + dpois(yUnique[i], lambda = mu, log = TRUE))
 	     },
 	     "negbin" = {
-               for(i in 2:nUnique) rval[,i] <- exp(logphi + dnbinom(yUnique[i], mu = mu, size = object$theta["count"], log = TRUE))
+               for(i in nonzero) rval[,i] <- exp(logphi + dnbinom(yUnique[i], mu = mu, size = object$theta["count"], log = TRUE))
 	     },
 	     "geometric" = {
-               for(i in 2:nUnique) rval[,i] <- exp(logphi + dnbinom(yUnique[i], mu = mu, size = 1, log = TRUE))
+               for(i in nonzero) rval[,i] <- exp(logphi + dnbinom(yUnique[i], mu = mu, size = 1, log = TRUE))
 	     })
     }
    

@@ -657,18 +657,16 @@ predict.zeroinfl <- function(object, newdata, type = c("response", "prob", "coun
     
     switch(object$dist,
            "poisson" = {
-             rval[, 1] <- phi + (1-phi) * exp(-mu)
-             for(i in 2:nUnique) rval[,i] <- (1-phi) * dpois(yUnique[i], lambda = mu)
+             for(i in seq_along(yUnique)) rval[,i] <- (1-phi) * dpois(yUnique[i], lambda = mu)
            },
            "negbin" = {
              theta <- object$theta
-             rval[, 1] <- phi + (1-phi) * dnbinom(0, mu = mu, size = theta)
-             for(i in 2:nUnique) rval[,i] <- (1-phi) * dnbinom(yUnique[i], mu = mu, size = theta)
+             for(i in seq_along(yUnique)) rval[,i] <- (1-phi) * dnbinom(yUnique[i], mu = mu, size = theta)
            },
            "geometric" = {
-             rval[, 1] <- phi + (1-phi) * dnbinom(0, mu = mu, size = 1)
-             for(i in 2:nUnique) rval[,i] <- (1-phi) * dnbinom(yUnique[i], mu = mu, size = 1)
+             for(i in seq_along(yUnique)) rval[,i] <- (1-phi) * dnbinom(yUnique[i], mu = mu, size = 1)
            })
+    for(i in which(yUnique == 0)) rval[,i] <- phi + rval[,i]
   }
   
   rval
