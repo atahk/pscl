@@ -17,8 +17,9 @@
  **   x[N-1] = R
  **   x[i]   = sqrt(-2 ln(V/x[i+1] + f(x[i+1])))     for i = N-2..1
  **   x[0]   = V / f(R)        (covers the rectangle + tail)
- ** with R = 3.6541528853610088, V = 9.91256303526217e-3 (volume of
- ** each layer). The Ziggurat tables are filled lazily on the first
+ ** with R = 3.442619855899, V = 9.91256303526217e-3 (volume of
+ ** each layer). R and V are a matched pair for 128 layers; the
+ ** 256-layer pair is (3.6541528853610088, 4.92867323399e-3). The Ziggurat tables are filled lazily on the first
  ** pcg_seed() call; in IDEAL_v5 that loop is serial, so no race.
  ***************************************************************/
 
@@ -69,4 +70,13 @@ void pcg_seed(pcg_t *rng, uint64_t seed, uint64_t stream) {
   (void)pcg32_next(rng);
   rng->cached_norm = 0.0;
   rng->has_cached  = 0;
+}
+
+/* Fill out[0..n-1] with N(0,1) draws. Not used by ideal(); registered so
+ * that tests/ can check the generator's distribution directly. */
+void pcg_norm_draws(int *n, int *seed, double *out) {
+  pcg_t rng;
+  int i;
+  pcg_seed(&rng, (uint64_t)(uint32_t)*seed, 1u);
+  for (i = 0; i < *n; i++) out[i] = pcg_norm(&rng);
 }

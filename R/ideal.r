@@ -20,7 +20,7 @@ ideal <- function(object,
                   seed=NULL,
                   chain.sd=1.0,
                   n.threads=getOption("pscl.n.threads", 1L),
-                  .backend=c("classic","v2","v3","v4","v5")){
+                  .backend=c("classic","v2","v3","v4","v5","v6")){
 
   .backend <- match.arg(.backend)
   .c_entry <- switch(.backend,
@@ -28,10 +28,12 @@ ideal <- function(object,
                      v2      = "IDEAL_v2",
                      v3      = "IDEAL_v3",
                      v4      = "IDEAL_v4",
-                     v5      = "IDEAL_v5")
+                     v5      = "IDEAL_v5",
+                     v6      = "IDEAL_v6")
+  .threaded <- .backend %in% c("v5","v6")
   n.threads <- max(1L, as.integer(n.threads))
-  if (.backend != "v5" && n.threads > 1L) {
-    warning("n.threads > 1 is only used by .backend='v5'; ignored.\n")
+  if (!.threaded && n.threads > 1L) {
+    warning("n.threads > 1 is only used by .backend='v5' or 'v6'; ignored.\n")
     n.threads <- 1L
   }
 
@@ -519,7 +521,7 @@ ideal <- function(object,
                       as.logical(chain_verbose),
                       as.logical(!is.null(use.voter)),
                       as.integer(use.voter))
-      if (.backend == "v5") .C_args <- c(.C_args, list(as.integer(n.threads)))
+      if (.threaded) .C_args <- c(.C_args, list(as.integer(n.threads)))
       output <- do.call(.C, .C_args)
     }
     else if (!store.item) {
@@ -548,7 +550,7 @@ ideal <- function(object,
                       as.logical(chain_verbose),
                       as.logical(!is.null(use.voter)),
                       as.integer(use.voter))
-      if (.backend == "v5") .C_args <- c(.C_args, list(as.integer(n.threads)))
+      if (.threaded) .C_args <- c(.C_args, list(as.integer(n.threads)))
       output <- do.call(.C, .C_args)
     }
     else {
@@ -568,7 +570,7 @@ ideal <- function(object,
                       as.logical(chain_verbose),
                       as.logical(!is.null(use.voter)),
                       as.integer(use.voter))
-      if (.backend == "v5") .C_args <- c(.C_args, list(as.integer(n.threads)))
+      if (.threaded) .C_args <- c(.C_args, list(as.integer(n.threads)))
       output <- do.call(.C, .C_args)
     }
 

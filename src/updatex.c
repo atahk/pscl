@@ -79,14 +79,12 @@ void updatex(double **ystar, int **ok, double **beta,
   if(impute==1){                     /* allow propagation of missing data */
     crossprod(beta,m,d,bpb);         /* gete bpb once and store */  
     for(i=0;i<n;i++){               /* loop over legislators */
-      for(k=0;k<d;k++){             /* zero out */
+      for(k=0;k<d;k++){             /* zero out, but not bpb: shared by all i */
 	bpw[k]=0.0; 
 	xbar[k]=0.0; 
 	xprior[k]=0.0;
 	for(l=0;l<d;l++){
-	  bpb[k][l]=0.0;
 	  xpriormat[k][l] = 0.0;
-	  bpb[k][l]=0.0;
 	  xvpost[k][l]=0.0;
 	}
       }

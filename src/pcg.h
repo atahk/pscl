@@ -39,7 +39,7 @@ void pcg_seed(pcg_t *rng, uint64_t seed, uint64_t stream);
 extern uint32_t pcg_zig_ki[128];
 extern double   pcg_zig_wi[128];
 extern double   pcg_zig_fi[128];
-#define PCG_ZIG_R 3.6541528853610088   /* right edge of base strip */
+#define PCG_ZIG_R 3.442619855899   /* right edge of base strip, 128 layers */
 
 /* Core 32-bit PCG advance: update state, return permuted output. */
 static inline uint32_t pcg32_next(pcg_t *rng) {

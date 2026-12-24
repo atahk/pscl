@@ -23,7 +23,7 @@ ideal(object, codes = object$codes,
       seed = NULL,
       chain.sd = 1.0,
       n.threads = getOption("pscl.n.threads", 1L),
-      .backend = c("classic", "v2", "v3", "v4", "v5"))
+      .backend = c("classic", "v2", "v3", "v4", "v5", "v6"))
 }
 
 \arguments{
@@ -150,8 +150,10 @@ ideal(object, codes = object$codes,
   \item{n.threads}{positive integer, number of OpenMP threads used
     \emph{within} each chain. Defaults to
     \code{getOption("pscl.n.threads", 1L)}. Only honoured by
-    \code{.backend = "v5"} (the function emits a warning if set
-    \code{> 1} for any other backend). The total worker demand is
+    \code{.backend = "v5"} and \code{.backend = "v6"} (the function
+    emits a warning if set \code{> 1} for any other backend). With
+    \code{"v6"}, results for a given \code{seed} do not depend on
+    \code{n.threads}; with \code{"v5"} they do. The total worker demand is
     \code{min(mc.cores, n.chains) * n.threads}; if this exceeds the
     number of physical cores reported by
     \code{\link[parallel]{detectCores}(logical = FALSE)}, a warning is
@@ -163,12 +165,13 @@ ideal(object, codes = object$codes,
     single-threaded backend (\code{IDEAL.c}) shipped with previous
     releases of \pkg{pscl}; existing scripts will continue to behave
     identically without setting this argument. The remaining choices
-    are progressively rewritten variants culminating in \code{"v5"}, a
-    multi-threaded OpenMP implementation that is the only backend
-    sensitive to \code{n.threads}. Treat this argument as experimental
-    -- the leading dot signals that the option set may change between
-    releases as the v5 backend matures and (eventually) becomes the
-    default.}
+    are progressively rewritten variants. \code{"v5"} is a
+    multi-threaded OpenMP implementation of the same sampler.
+    \code{"v6"} is faster again, on one thread or many, and adds
+    parameter-expansion steps that improve mixing; see Details. The
+    backends target the same posterior but produce different random
+    draws. Treat this argument as experimental -- the leading dot
+    signals that the option set may change between releases.}
 }
 
 \details{The function fits a \code{d}+1 parameter item-response model to
@@ -332,14 +335,26 @@ ideal(object, codes = object$codes,
   \code{\link{postProcess}} to align chains \emph{ex post} before
   computing convergence diagnostics or pooling.
 
-  \strong{Within-chain parallelism}.  When \code{.backend = "v5"}, each
-  chain may itself be parallelised across \code{n.threads} OpenMP
+  \strong{Within-chain parallelism}.  When \code{.backend} is
+  \code{"v5"} or \code{"v6"}, each chain may itself be parallelised across \code{n.threads} OpenMP
   threads. The total concurrent worker count is
   \code{min(mc.cores, n.chains) * n.threads}; the function warns if
   this exceeds \code{\link[parallel]{detectCores}(logical = FALSE)} but
   does not auto-budget. As a rule of thumb on a workstation, prefer
   \code{n.chains} workers up to the number of chains you actually want,
   and only then add threads per chain.
+
+  \strong{Parameter expansion}.  \code{.backend = "v6"} adds two steps
+  to each iteration of the data-augmented Gibbs sampler. Both leave the
+  posterior distribution unchanged. First, the latent responses for each
+  item are rescaled by a random factor before the item parameters are
+  sampled (Liu and Wu 1999); this step is skipped for items with
+  non-zero prior means. Second, when \code{d = 1}, the ideal points and
+  item parameters are jointly shifted and rescaled along the directions
+  that leave the likelihood unchanged; this step is skipped if
+  \code{use.voter} is supplied. These steps mostly benefit the item
+  parameters. Ideal points of legislators with extreme voting records
+  can still mix slowly, so convergence should be checked as usual.
 
   % The MCMC algorithm can generate better performance
   % via a parameter expansion strategy usually referred to as \emph{marginal
@@ -431,6 +446,10 @@ ideal(object, codes = object$codes,
   of Citizens and Political Elites on the Same Scale?
   \emph{American Journal of Political Science}.
 
+  Liu, Jun S. and Ying Nian Wu. 1999. Parameter Expansion for Data
+  Augmentation. \emph{Journal of the American Statistical
+  Association}. 94:1264-1274.
+
   Patz, Richard J. and Brian W. Junker. 1999.  A Straightforward
   Approach to Markov Chain Monte Carlo Methods for Item Response
   Models. \emph{Journal of Education and Behavioral
@@ -489,7 +508,7 @@ id1 <- ideal(s109,
              thin=100)
 
 ## Four parallel chains, each running on 2 OpenMP threads (requires
-## .backend = "v5"). Total worker demand is 4 * 2 = 8; on a machine
+## .backend = "v5" or "v6"). Total worker demand is 4 * 2 = 8; on a machine
 ## with fewer than 8 physical cores a warning will be issued.
 id4 <- ideal(s109,
              d = 1,
@@ -500,7 +519,7 @@ id4 <- ideal(s109,
              mc.cores = 4L,
              n.threads = 2L,
              seed = 42L,
-             .backend = "v5")
+             .backend = "v6")
 
 ## Convergence diagnostics via coda
 mcl <- idealToMCMC(id4)
