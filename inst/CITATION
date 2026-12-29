@@ -7,9 +7,9 @@ note <- sprintf("R package version %s", meta$Version)
 
 bibentry(bibtype="Manual",
          title = "{pscl}: Classes and Methods for {R} Developed in the Political Science Computational Laboratory",
-         author = person(given="Simon", family="Jackman", role = "aut", email = "simon.jackman@sydney.edu.au"),
-         organization = "University of Sydney",
-         address = "Sydney, Australia",
+         author = person(given="Simon", family="Jackman", role = "aut", email = "simon.jackman@canberra.edu.au"),
+         organization = "Canberra School of Government, University of Canberra",
+         address = "Canberra, Australia",
          year = year,
          note = note,
          url = "https://github.com/atahk/pscl/",
@@ -17,7 +17,7 @@ bibentry(bibtype="Manual",
           "Simon Jackman",
           sprintf("(%s).", year),   
           "pscl: Classes and Methods for R Developed in the Political Science Computational Laboratory.",
-          "Sydney, Australia.",
+          "Canberra, Australia.",
           paste(note, ".", sep = ""),
           "URL https://github.com/atahk/pscl/")
          )

@@ -158,6 +158,6 @@ s107 <- readKH("https://voteview.com/static/data/out/votes/S107_votes.ord",
                 desc="107th U.S. Senate")
 }
 }
-\author{Simon Jackman \email{simon.jackman@sydney.edu.au}}
+\author{Simon Jackman \email{simon.jackman@canberra.edu.au}}
 \keyword{datasets}
 

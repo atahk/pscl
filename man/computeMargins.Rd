@@ -38,7 +38,7 @@ computeMargins(object, dropList = NULL)
   roll call}
 }
 
-\author{Simon Jackman \email{simon.jackman@sydney.edu.au}}
+\author{Simon Jackman \email{simon.jackman@canberra.edu.au}}
 
 \seealso{\code{\link{dropRollCall}} on specifying a \code{dropList}.
   The vote-specific marginals produced by this function are used by as

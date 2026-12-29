@@ -58,7 +58,7 @@
   \code{invisible{NULL}}.
 }
 
-\author{Simon Jackman \email{simon.jackman@sydney.edu.au}}
+\author{Simon Jackman \email{simon.jackman@canberra.edu.au}}
 \seealso{\code{\link{density}}, \code{\link{rug}}}
 \examples{
 data(ca2006)

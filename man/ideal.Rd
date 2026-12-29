@@ -486,7 +486,7 @@ ideal(object, codes = object$codes,
   acceptance rate. \emph{Statistics and Computing}. 22:997-1008.
 }
 
-\author{Simon Jackman \email{simon.jackman@sydney.edu.au}, with help from Christina
+\author{Simon Jackman \email{simon.jackman@canberra.edu.au}, with help from Christina
   Maimone and Alex Tahk.}
 
 \seealso{
