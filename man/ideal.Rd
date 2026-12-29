@@ -23,7 +23,7 @@ ideal(object, codes = object$codes,
       seed = NULL,
       chain.sd = 1.0,
       n.threads = getOption("pscl.n.threads", 1L),
-      .backend = c("classic", "v2", "v3", "v4", "v5", "v6"))
+      .backend = c("v6", "classic", "v2", "v3", "v4", "v5"))
 }
 
 \arguments{
@@ -162,17 +162,17 @@ ideal(object, codes = object$codes,
     threads -- the user is responsible for sizing the two together.}
 
   \item{.backend}{character, selects the C implementation of the Gibbs
-    sampler. The default \code{"classic"} is the long-standing
-    single-threaded backend (\code{IDEAL.c}) shipped with previous
-    releases of \pkg{pscl}; existing scripts will continue to behave
-    identically without setting this argument. The remaining choices
-    are progressively rewritten variants. \code{"v5"} is a
-    multi-threaded OpenMP implementation of the same sampler.
-    \code{"v6"} is faster again, on one thread or many, and adds
-    steps that improve mixing; see Details. The
-    backends target the same posterior but produce different random
-    draws. Treat this argument as experimental -- the leading dot
-    signals that the option set may change between releases.}
+    sampler. The default, \code{"v6"}, is faster than the others, on one
+    thread or many, and adds steps that improve mixing; see Details.
+    \code{"classic"} is the single-threaded backend (\code{IDEAL.c})
+    that was the only choice before version 1.6.0. The backends
+    target the same posterior but produce different random draws, so
+    use \code{.backend = "classic"} to reproduce results from earlier
+    versions (except with \code{impute = TRUE}, where those versions had a
+    bug). The remaining choices are intermediate rewrites, kept for
+    comparison; \code{"v5"} is a multi-threaded OpenMP implementation of
+    the classic sampler. The leading dot signals that the option set may
+    change between releases.}
 }
 
 \details{The function fits a \code{d}+1 parameter item-response model to
@@ -345,7 +345,7 @@ ideal(object, codes = object$codes,
   \code{n.chains} workers up to the number of chains you actually want,
   and only then add threads per chain.
 
-  \strong{Improved mixing}.  \code{.backend = "v6"} adds three steps
+  \strong{Improved mixing}.  The default, \code{.backend = "v6"}, adds three steps
   to each iteration of the data-augmented Gibbs sampler. All leave the
   posterior distribution unchanged. (Under \code{use.voter} the
   excluded legislators do not inform the item parameters, so there is no
@@ -529,8 +529,8 @@ id1 <- ideal(s109,
              burnin=10E3,
              thin=100)
 
-## Four parallel chains, each running on 2 OpenMP threads (requires
-## .backend = "v5" or "v6"). Total worker demand is 4 * 2 = 8; on a machine
+## Four parallel chains, each running on 2 OpenMP threads.
+## Total worker demand is 4 * 2 = 8; on a machine
 ## with fewer than 8 physical cores a warning will be issued.
 id4 <- ideal(s109,
              d = 1,
@@ -540,8 +540,7 @@ id4 <- ideal(s109,
              n.chains = 4L,
              mc.cores = 4L,
              n.threads = 2L,
-             seed = 42L,
-             .backend = "v6")
+             seed = 42L)
 
 ## Convergence diagnostics via coda
 mcl <- idealToMCMC(id4)

@@ -32,8 +32,8 @@ have.coda <- requireNamespace("coda", quietly = TRUE)
 Monte Carlo. Its `.backend` argument selects the C code that does the sampling.
 This vignette compares two choices:
 
-* `"classic"`, the default, is the sampler shipped with earlier releases;
-* `"v6"` is a new sampler for the same model and the same posterior.
+* `"v6"`, the default since version 1.6.0, is a new sampler for the same model and the same posterior;
+* `"classic"` is the sampler used by earlier releases.
 
 In the examples below, v6 takes less time per iteration and, more
 importantly, produces many more effective draws per iteration. The difference is
@@ -41,10 +41,12 @@ large enough to matter for inference: on the 117th House, classic had not
 converged after `r two(25000)` iterations from its default starting values.
 We also compare both with Stan.
 
-To use v6, add one argument:
+Calls to `ideal()` use v6 unless told otherwise. To get the earlier sampler, for example
+to reproduce results from an earlier release, add one argument:
 
 ```{r usage, eval = FALSE}
-ideal(s109, .backend = "v6")
+ideal(s109)                          # v6
+ideal(s109, .backend = "classic")    # the sampler of earlier releases
 ```
 
 ## What is different
@@ -83,7 +85,7 @@ matrix. The work can be shared across threads.
 | Results for a given `seed`        | reproducible         | reproducible for any `n.threads` |
 | Several chains (`n.chains`)       | yes                  | yes                              |
 | Minimum burn-in                   | none imposed         | a few hundred, for tuning        |
-| Status                            | default              | opt-in, experimental             |
+| Status                            | opt-in               | default                          |
 
 The two backends use different random number streams, so their draws differ even with the same
 `seed`.
@@ -424,7 +426,7 @@ qualifications:
 
 ## Recommendations
 
-* Use `.backend = "v6"` for new work, particularly with large chambers, highly
+* Use the default, v6, for new work. It matters most with large chambers, highly
   polarized voting, or more than one dimension.
 * Set `burnin` to at least a few hundred iterations, and preferably more.
 * Run several chains, and check convergence on identified quantities. Look at the
@@ -433,7 +435,8 @@ qualifications:
   **pscl**. A bug in the classic sampler, fixed in version 1.6.0, gave
   ideal points the wrong mean and variance. The default,
   `impute = FALSE`, was not affected.
-* `"classic"` remains the default, so that existing scripts give the same results.
+* Use `.backend = "classic"` to reproduce results from earlier releases. With v6, the same
+  seed gives different draws from the same posterior.
 
 ## Reproducing the results
 

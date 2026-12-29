@@ -20,7 +20,7 @@ ideal <- function(object,
                   seed=NULL,
                   chain.sd=1.0,
                   n.threads=getOption("pscl.n.threads", 1L),
-                  .backend=c("classic","v2","v3","v4","v5","v6")){
+                  .backend=c("v6","classic","v2","v3","v4","v5")){
 
   .backend <- match.arg(.backend)
   .c_entry <- switch(.backend,

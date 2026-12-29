@@ -43,6 +43,12 @@ run <- function(backend, ..., data = rc, maxiter = 600, burnin = 100, thin = 10,
   f
 }
 
+## 1c. v6 is the default
+capture.output(a <- ideal(rc, maxiter = 600, burnin = 100, thin = 10,
+                          store.item = TRUE, seed = 1L))
+b <- run("v6")
+stopifnot(identical(a$x, b$x), identical(a$beta, b$beta))
+
 ## 2. v6 draws do not depend on the number of threads
 for (d in 1:2) {
   a <- run("v6", d = d, n.threads = 1L)

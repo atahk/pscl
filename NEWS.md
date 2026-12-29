@@ -2,6 +2,14 @@
 
 ## ideal()
 
+* `ideal()` now uses a new sampler, `.backend = "v6"`, by default. It
+  targets the same posterior as before but is faster and mixes better.
+  **Its random draws differ, so a script run with the same seed will not
+  reproduce results from earlier versions exactly.** To reproduce them, use
+  `.backend = "classic"` (except with `impute = TRUE`; see the bug fix
+  below). The proposals of the new sampler are tuned
+  during burn-in, so `burnin` should be at least a few hundred.
+
 * New `n.chains` argument runs multiple independent MCMC chains. The
   return value gains class `"idealList"` when `n.chains > 1`; pass it
   to `idealToMCMC()` to obtain a `coda::mcmc.list` for convergence
@@ -23,14 +31,13 @@
   `parallel::detectCores(logical = FALSE)`. No auto-budgeting is
   performed.
 
-* New (experimental, dotted) `.backend` argument selects the C
-  implementation of the Gibbs sampler. The default `"classic"`
-  preserves the long-standing single-threaded behaviour; `"v5"` is a
-  rewritten OpenMP-parallel implementation that is several times
-  faster on multi-core machines. The argument is dotted because the
-  option set may change between releases.
+* New `.backend` argument selects the C implementation of the Gibbs
+  sampler: `"v6"` (the default), `"classic"` (the single-threaded sampler
+  of earlier versions), or one of several intermediate rewrites, of which
+  `"v5"` is an OpenMP-parallel version of the classic sampler. The
+  argument is dotted because the option set may change between releases.
 
-* New `.backend = "v6"`. It samples each legislator's latent responses,
+* How `"v6"` works: it samples each legislator's latent responses,
   uses them and discards them in a single pass, so the full latent
   matrix is never stored. It also adds steps that improve mixing without
   changing the posterior: parameter expansion, and Metropolis updates of
@@ -42,7 +49,7 @@
   `"v6"` backends: agreement, mixing and speed on three sets of roll calls.
   It also compares both with Stan, on effective draws per second.
 
-* Fixed `impute = TRUE` in the default (`"classic"`) backend. The
+* Fixed `impute = TRUE` in the `"classic"` backend. The
   cross-product of the discrimination parameters was reset to zero for
   each legislator, so ideal points were sampled with the wrong mean and
   variance. Analyses run with `impute = TRUE` in earlier versions should
