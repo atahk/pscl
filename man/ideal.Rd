@@ -136,10 +136,11 @@ ideal(object, codes = object$codes,
     \code{NULL} (the default) leaves R's RNG state alone. A scalar
     integer is passed to \code{\link{set.seed}} and used to derive
     \code{n.chains} per-chain seeds. A vector of length \code{n.chains}
-    supplies one seed per chain directly. Note that within-chain
-    parallelism (\code{n.threads > 1}) draws from per-thread PCG32
-    streams seeded deterministically from R's RNG; with a fixed
-    \code{seed} and a fixed \code{n.threads}, results are reproducible.}
+    supplies one seed per chain directly. The \code{"v5"} and
+    \code{"v6"} backends draw from their own PCG32 streams, seeded
+    deterministically from R's RNG. With a fixed \code{seed}, results
+    from \code{"v6"} are the same for any \code{n.threads}; results from
+    \code{"v5"} are reproducible only if \code{n.threads} is also fixed.}
 
   \item{chain.sd}{positive numeric, standard deviation of the
     \code{\link{rnorm}} perturbation added to the \code{startvals} for
@@ -168,7 +169,7 @@ ideal(object, codes = object$codes,
     are progressively rewritten variants. \code{"v5"} is a
     multi-threaded OpenMP implementation of the same sampler.
     \code{"v6"} is faster again, on one thread or many, and adds
-    parameter-expansion steps that improve mixing; see Details. The
+    steps that improve mixing; see Details. The
     backends target the same posterior but produce different random
     draws. Treat this argument as experimental -- the leading dot
     signals that the option set may change between releases.}
@@ -344,17 +345,35 @@ ideal(object, codes = object$codes,
   \code{n.chains} workers up to the number of chains you actually want,
   and only then add threads per chain.
 
-  \strong{Parameter expansion}.  \code{.backend = "v6"} adds two steps
-  to each iteration of the data-augmented Gibbs sampler. Both leave the
-  posterior distribution unchanged. First, the latent responses for each
+  \strong{Improved mixing}.  \code{.backend = "v6"} adds three steps
+  to each iteration of the data-augmented Gibbs sampler. All leave the
+  posterior distribution unchanged. (Under \code{use.voter} the
+  excluded legislators do not inform the item parameters, so there is no
+  single joint posterior, and results for those legislators can differ
+  slightly between backends.) First, the latent responses for each
   item are rescaled by a random factor before the item parameters are
   sampled (Liu and Wu 1999); this step is skipped for items with
   non-zero prior means. Second, when \code{d = 1}, the ideal points and
   item parameters are jointly shifted and rescaled along the directions
   that leave the likelihood unchanged; this step is skipped if
-  \code{use.voter} is supplied. These steps mostly benefit the item
-  parameters. Ideal points of legislators with extreme voting records
-  can still mix slowly, so convergence should be checked as usual.
+  \code{use.voter} is supplied. Third, the ideal point of each
+  legislator and the parameters of each item are given random-walk
+  Metropolis updates with the latent responses integrated out. This
+  matters most where nearly all votes are as the model predicts; the
+  parameters concerned otherwise mix very slowly. The proposal distributions are tuned during the
+  first \code{burnin} iterations (Vihola 2012) and then held fixed, so
+  \code{burnin} should be at least a few hundred.
+  \code{vignette("ideal-v6")} compares this backend with \code{"classic"}.
+
+  \strong{Assessing convergence}.  Trace plots, effective sample sizes
+  and other convergence diagnostics should be computed for identified
+  quantities. Without identifying restrictions, the location, scale and
+  orientation of the ideal points (and, when \code{d > 1}, their relative
+  stretch and shear) are determined only by the priors. The sampler can
+  move slowly in those directions even when it is mixing well over the
+  parameters the data do identify. Impose the restrictions first, via
+  priors, \code{normalize = TRUE} (when \code{d = 1}) or
+  \code{\link{postProcess}}.
 
   % The MCMC algorithm can generate better performance
   % via a parameter expansion strategy usually referred to as \emph{marginal
@@ -462,6 +481,9 @@ ideal(object, codes = object$codes,
   van Dyk, David A and Xiao-Li Meng.  2001.  The art of data
   augmentation (with discussion).  \emph{Journal of Computational and
   Graphical Statistics}. 10(1):1-111.
+
+  Vihola, Matti. 2012. Robust adaptive Metropolis algorithm with coerced
+  acceptance rate. \emph{Statistics and Computing}. 22:997-1008.
 }
 
 \author{Simon Jackman \email{simon.jackman@sydney.edu.au}, with help from Christina

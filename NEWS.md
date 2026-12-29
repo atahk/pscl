@@ -32,9 +32,15 @@
 
 * New `.backend = "v6"`. It samples each legislator's latent responses,
   uses them and discards them in a single pass, so the full latent
-  matrix is never stored. It also adds parameter-expansion steps that
-  improve mixing, chiefly for item parameters, without changing the
-  posterior. For a given `seed`, results do not depend on `n.threads`.
+  matrix is never stored. It also adds steps that improve mixing without
+  changing the posterior: parameter expansion, and Metropolis updates of
+  each ideal point and each item's parameters with the latent responses
+  integrated out. The gains are largest for legislators and items whose
+  votes are almost all predictable. For a given `seed`, results do not depend on `n.threads`.
+
+* New vignette, `vignette("ideal-v6")`, compares the `"classic"` and
+  `"v6"` backends: agreement, mixing and speed on three sets of roll calls.
+  It also compares both with Stan, on effective draws per second.
 
 * Fixed `impute = TRUE` in the default (`"classic"`) backend. The
   cross-product of the discrimination parameters was reset to zero for
@@ -46,6 +52,11 @@
   tables combined the 256-layer cut-off with the 128-layer area, giving
   draws with variance 1.06 and tails that were too heavy. Results from
   development versions that used `"v5"` should be re-run.
+
+## hurdle() and zeroinfl()
+
+* Replaced the deprecated `.Names` argument in calls to `structure()`,
+  which gives a warning in the development version of R.
 
 ## Build
 

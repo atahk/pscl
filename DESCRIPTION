@@ -1,6 +1,6 @@
 Package: pscl
 Version: 1.6.0
-Date: 2026-04-20
+Date: 2026-12-26
 Title: Political Science Computational Laboratory
 Authors@R: c(
   person("Simon", "Jackman",
@@ -15,7 +15,7 @@ Authors@R: c(
   person("Zoe", "Meers", role = c("ctb"), comment = c(ORCID = "0000-0001-8045-6531"))
   )
 Imports: MASS, datasets, grDevices, graphics, stats, utils
-Suggests: lattice, MCMCpack, car, lmtest, sandwich, zoo, coda, vcd, mvtnorm, mgcv
+Suggests: lattice, MCMCpack, car, lmtest, sandwich, zoo, coda, vcd, mvtnorm, mgcv, knitr, rmarkdown
 Description: Bayesian analysis of item-response theory (IRT) models,
   roll call analysis; computing highest density regions; 
   maximum likelihood estimation of zero-inflated and hurdle models for count data;
@@ -25,4 +25,5 @@ LazyData: true
 License: GPL-2
 URL: https://github.com/atahk/pscl
 RoxygenNote: 7.3.0
+VignetteBuilder: knitr
 NeedsCompilation: yes

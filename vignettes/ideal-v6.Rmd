@@ -1,0 +1,474 @@
+---
+title: "Faster, better-mixing ideal point estimation: classic and v6"
+author: "Simon Jackman"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Faster, better-mixing ideal point estimation: classic and v6}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4)
+R <- readRDS(system.file("ideal-v6", "results.rds", package = "pscl"))
+label <- c(sc9497 = "Supreme Court, 1994--97", s109 = "109th Senate", H117 = "117th House")
+sets <- names(label)
+E <- function(data, d, backend, what, col = "median")
+  R$ess[R$ess$data == data & R$ess$d == d & R$ess$backend == backend & R$ess$what == what, col]
+ms <- function(data, d, threads)
+  R$timing$ms[R$timing$data == data & R$timing$d == d & R$timing$threads == threads]
+gain <- function(data, d, what)      # effective draws per second, v6 / classic, one thread
+  (E(data, d, "v6", what)/ms(data, d, 1))/(E(data, d, "classic", what)/ms(data, d, 0))
+rh <- function(d, backend, data = "H117")
+  max(R$rhat$max[R$rhat$data == data & R$rhat$d == d & R$rhat$backend == backend])
+two <- function(z) formatC(signif(z, 2), format = "d", big.mark = ",")
+f1 <- function(z) ifelse(z < 1, formatC(z, format = "f", digits = 2), formatC(z, format = "f", digits = 1))
+S <- readRDS(system.file("ideal-v6", "stan.rds", package = "pscl"))
+have.coda <- requireNamespace("coda", quietly = TRUE)
+```
+
+`ideal()` fits a Bayesian item-response model to roll call votes by Markov chain
+Monte Carlo. Its `.backend` argument selects the C code that does the sampling.
+This vignette compares two choices:
+
+* `"classic"`, the default, is the sampler shipped with earlier releases;
+* `"v6"` is a new sampler for the same model and the same posterior.
+
+In the examples below, v6 takes less time per iteration and, more
+importantly, produces many more effective draws per iteration. The difference is
+large enough to matter for inference: on the 117th House, classic had not
+converged after `r two(25000)` iterations from its default starting values.
+We also compare both with Stan.
+
+To use v6, add one argument:
+
+```{r usage, eval = FALSE}
+ideal(s109, .backend = "v6")
+```
+
+## What is different
+
+For legislator $i$ and roll call $j$ the model is
+$$ \Pr(y_{ij} = 1) = \Phi(x_i'\beta_j - \alpha_j), $$
+where $x_i$ is a $d$-dimensional ideal point, and $\beta_j$ and $\alpha_j$ are the
+discrimination and difficulty of roll call $j$. Both backends use data
+augmentation (Albert and Chib 1993): given latent responses $y^*_{ij}$, the
+updates for $x_i$ and $(\beta_j, \alpha_j)$ are linear regressions.
+
+Data augmentation is simple but can mix slowly. When nearly all of a
+legislator's votes are predictable, the latent responses carry far more
+information than the votes themselves do, so each update of $x_i$ given
+$y^*$ can move only a small fraction of a posterior standard deviation. The same is true of
+roll calls with near-perfect fit. v6 addresses this in three ways:
+
+1. **Metropolis updates that integrate out $y^*$.** Each $x_i$, and each
+   $(\beta_j, \alpha_j)$, also gets a random-walk Metropolis update based directly on
+   the probit likelihood. Proposals are tuned during burn-in
+   (Vihola 2012) and then held fixed.
+2. **Parameter expansion.** The latent responses for each roll call are
+   rescaled by a random factor (Liu and Wu 1999). This is skipped for roll calls with
+   non-zero prior means.
+3. **A joint shift and rescaling**, when $d = 1$, of all ideal points and item
+   parameters along the directions that leave the likelihood unchanged. This is skipped with
+   `use.voter`.
+
+v6 also does less work per iteration. It draws a legislator's latent responses,
+uses them and discards them in one pass, rather than storing the whole
+matrix. The work can be shared across threads.
+
+|                                   | classic              | v6                               |
+|:----------------------------------|:---------------------|:---------------------------------|
+| Threads within a chain            | one                  | `n.threads`                      |
+| Results for a given `seed`        | reproducible         | reproducible for any `n.threads` |
+| Several chains (`n.chains`)       | yes                  | yes                              |
+| Minimum burn-in                   | none imposed         | a few hundred, for tuning        |
+| Status                            | default              | opt-in, experimental             |
+
+The two backends use different random number streams, so their draws differ even with the same
+`seed`.
+
+## An example: the Supreme Court
+
+`sc9497` holds votes by nine justices in 213 cases, 1994--97. We run each
+backend for 10,000 iterations after a burn-in of 2,000.
+
+```{r court}
+library(pscl)
+data(sc9497)
+sc <- rollcall(sc9497$votes, legis.names = rownames(sc9497$votes))
+fit <- function(backend)
+  ideal(sc, maxiter = 12000, burnin = 2000, thin = 10, store.item = TRUE,
+        seed = 1, .backend = backend)
+invisible(capture.output({
+  classic <- fit("classic")
+  v6 <- fit("v6")
+}))
+```
+
+The location, scale and direction of the ideal points are not identified by the
+votes, so we normalize each draw to have mean zero and unit standard deviation
+before comparing.
+
+```{r normalize}
+normalized <- function(f) {
+  x <- f$x[-1, , 1]                             # drop the draw at burn-in
+  x <- (x - rowMeans(x))/apply(x, 1, sd)
+  if (mean(x[, "Stevens"]) > 0) -x else x       # Stevens on the left
+}
+xc <- normalized(classic); xv <- normalized(v6)
+```
+
+Trace plots for Justice Stevens show the difference:
+
+```{r trace, fig.alt = "Trace plots of the normalized ideal point for Justice Stevens. The classic chain wanders slowly; the v6 chain moves freely over its whole range."}
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1), las = 1)
+yl <- range(xc[, "Stevens"], xv[, "Stevens"])
+plot(xc[, "Stevens"], type = "l", ylim = yl, main = "classic",
+     xlab = "saved draw", ylab = "Stevens, normalized ideal point")
+plot(xv[, "Stevens"], type = "l", ylim = yl, main = "v6",
+     xlab = "saved draw", ylab = "")
+```
+
+```{r court-ess, eval = have.coda}
+round(cbind(classic.mean = colMeans(xc), v6.mean = colMeans(xv),
+            classic.ess = coda::effectiveSize(xc),
+            v6.ess = coda::effectiveSize(xv)), 2)
+```
+
+These are the effective sample sizes from 1,000 saved draws, so 1,000 is about the most
+to expect. Several chains can be run in parallel, each with several threads:
+
+```{r chains, eval = FALSE}
+f <- ideal(s109, store.item = TRUE, n.chains = 4, mc.cores = 4, n.threads = 2,
+           seed = 42, .backend = "v6")
+```
+
+## Do the two agree?
+
+### Across options
+
+We simulated votes for 40 legislators on 50 roll calls, 12.5% of them missing,
+and ran six chains of 60,000 iterations after burn-in with each backend for a range of options. The table
+compares posterior means and standard deviations of the fitted values
+$x_i'\beta_j - \alpha_j$, which do not depend on how the model is identified.
+If the backends target the same posterior, the root mean square $t$ statistic across
+fitted values should be about 1.1; the statistics within a row are correlated, so some
+variation is expected.
+
+```{r options, echo = FALSE}
+o <- R$options
+o <- o[order(grepl("use.voter", o$option), o$option != "defaults"), ]
+knitr::kable(o, digits = c(0, 2, 2, 3, 3), row.names = FALSE,
+  col.names = c("Options", "RMS t, means", "RMS t, SDs",
+                "RMS difference in means (posterior SDs)", "Median ratio of SDs, v6 / classic"))
+```
+
+The exception is the standard deviations in the last row. With `use.voter`, some legislators do not
+inform the item parameters. The conditional distributions being sampled then
+do not correspond to a single joint posterior, and results for the *excluded*
+legislators can depend slightly on the sampler. Here their posterior standard deviations are
+about `r formatC(100*(o$sd.ratio[grepl("excluded", o$option)] - 1), format = "f", digits = 1)`% larger
+under v6. Included legislators are not affected.
+
+### On real roll calls
+
+We ran four chains with each backend on three data sets, with one and two dimensions.
+Ideal points are compared after removing everything the
+likelihood cannot identify: each draw is centered, transformed to have identity
+covariance, and rotated to a common reference.
+
+```{r agree, echo = FALSE}
+a <- R$agree[R$agree$what == "x", ]; a <- a[order(match(a$data, sets), a$d), ]
+rr <- function(b) mapply(function(s, d) rh(d, b, s), a$data, a$d)
+knitr::kable(data.frame(label[a$data], a$d, a$rms, a$max, rr("classic"), rr("v6")), digits = c(0, 0, 3, 3, 2, 3),
+  row.names = FALSE, col.names = c("Data", "d", "RMS difference in means (posterior SDs)",
+  "Largest difference", "Largest R-hat, classic", "Largest R-hat, v6"))
+```
+
+The Court and Senate results agree closely. Those for the 117th House
+do not, because the classic chains have not converged: their R-hat statistics
+(over ideal points, discriminations and fitted values) reach
+`r formatC(max(rh(1, "classic"), rh(2, "classic")), format = "f", digits = 1)`.
+
+To check that classic is the one at fault, we ran it for 25,000
+iterations, without discarding any, from two starting points: its default, and
+a draw from v6. We also ran v6 from random ideal points. The table shows the root
+mean square distance, in posterior standard deviations, between mean ideal points
+in successive fifths of each run and those from the four original v6 chains.
+
+```{r drift, echo = FALSE}
+z <- R$drift; z <- z[order(z$d, match(z$kind, c("cold", "warm", "rand"))), ]
+knitr::kable(data.frame(z$d, c(cold = "classic, default start", warm = "classic, started from v6",
+  rand = "v6, random start")[z$kind], z$chains, z[paste0("f", 1:5)]), digits = 2, row.names = FALSE,
+  col.names = c("d", "Run", "Chains", "First fifth", "Second", "Third", "Fourth", "Last"))
+```
+
+From its default start, classic drifts towards the v6 answer throughout the first part of the run and is
+still short of it at the end. Started from v6 draws, it shows no trend, and
+stays as close as its small effective sample size allows. v6 reaches the
+same answer from random starting points. Standard practice with classic --
+the default 10,000 iterations -- would not be adequate for data like these.
+
+## Effective sample size
+
+Effective draws per 10,000 iterations, as the median over parameters with the 10th
+percentile in parentheses. All quantities are identified, as described above.
+For classic on the 117th House we use the chains started from v6 draws, since those from
+the default start had not converged. With so few effective draws, these values are rough.
+
+```{r ess, echo = FALSE}
+g <- expand.grid(backend = c("classic", "v6"), d = 1:2, data = sets, stringsAsFactors = FALSE)
+cell <- function(w) mapply(function(s, d, b) sprintf("%s (%s)", two(E(s, d, b, w)),
+  two(E(s, d, b, w, "low"))), g$data, g$d, g$backend)
+knitr::kable(data.frame(label[g$data], g$d, g$backend, cell("x"), cell("disc"), cell("fitted")),
+  row.names = FALSE, col.names = c("Data", "d", "Backend", "Ideal points",
+  "Discriminations", "Fitted values"))
+```
+
+### Judge mixing on identified quantities
+
+```{r rawgain, include = FALSE}
+raw2 <- E("s109", 2, "v6", "raw")
+```
+
+With `d = 2`, v6 still moves slowly in directions that the votes say nothing about.
+For the 109th Senate, the mean square of the *raw* ideal points has only about
+`r two(raw2)` effective draws per 10,000 iterations, although the identified
+ideal points have about `r two(E("s109", 2, "v6", "x"))`. This has no bearing on
+inference about identified quantities. It does mean that trace plots and
+convergence diagnostics should be computed after imposing identifying
+restrictions, for instance with `postProcess()`; otherwise a chain that is mixing well can
+appear not to be.
+
+## Speed
+
+```{r hardware, include = FALSE}
+h <- R$hardware
+ld <- sub(".*load averages?: *([0-9.]+).*", "\\1", h$load)
+```
+
+The table gives milliseconds per iteration.
+
+```{r speed, echo = FALSE}
+t1 <- unique(R$timing[c("data", "n", "m", "d")])
+t1 <- t1[order(match(t1$data, sets), t1$d), ]
+v <- function(k) f1(mapply(ms, t1$data, t1$d, k))
+knitr::kable(data.frame(label[t1$data], paste(t1$n, "x", t1$m), t1$d, v(0), v(1), v(2), v(4), v(8)),
+  row.names = FALSE, col.names = c("Data", "Legislators x roll calls", "d", "classic",
+  "v6, 1 thread", "v6, 2 threads", "v6, 4 threads", "v6, 8 threads"))
+```
+
+| Test conditions | |
+|:----------------|:------------------------------------------------------------|
+| Processor       | `r h$cpu`: `r h$pcores` performance and `r h$ecores` efficiency cores |
+| Memory          | `r round(h$ram)` GB |
+| Operating system| `r h$os` |
+| R               | `r h$R` |
+| Compiler        | `r h$cc`, `-O3`, with OpenMP |
+| Chains          | one at a time |
+| Method          | (long run − short run) / extra iterations, so set-up is excluded; median of `r h$reps` interleaved repeats, each accepted only if a fixed reference loop ran at full speed before and after it |
+| Other load      | a desktop in ordinary use; load average `r ld[1]` before and `r ld[2]` after |
+| Date            | `r h$date` |
+
+Threads help when there is enough work to share. They are of little or no use for data as
+small as the Supreme Court's. If you are running several chains, use the available
+cores for chains first, and add threads only if cores are left over.
+
+### Effective draws per second
+
+What matters in practice is the number of effective draws in a given time. This table
+shows how many times more v6 produces than classic, on one thread. The figures for the 117th House are orders of magnitude rather than precise ratios,
+because classic's effective sample sizes there are so small.
+
+```{r gain, echo = FALSE}
+g <- expand.grid(d = 1:2, data = sets, stringsAsFactors = FALSE)
+G <- function(w) paste0(two(mapply(gain, g$data, g$d, w)), "x")
+knitr::kable(data.frame(label[g$data], g$d, G("x"), G("disc"), G("fitted")), row.names = FALSE,
+  col.names = c("Data", "d", "Ideal points", "Discriminations", "Fitted values"))
+```
+
+## Comparison with Stan
+
+```{r stan-setup, include = FALSE}
+meth <- c("classic", "stan", "stanlogit", "v6")
+conv <- function(z) all(z$rhat < 1.1)
+sel <- function(s, d, m, w) S$runs[S$runs$data == s & S$runs$d == d & S$runs$method == m & S$runs$what == w, ]
+rate <- function(s, d, m, w, col) { z <- sel(s, d, m, w); if (nrow(z)) median(z[[col]]/z$sampling) else NA }
+ready <- function(s, d, m) { x <- sel(s, d, m, "x"); i <- sel(s, d, m, "item")
+  x <- x[x$rep %in% i$rep, ]; if (nrow(i)) median(pmax(x$t400, i$t400[match(x$rep, i$rep)])) else NA }
+ok <- function(s, d, m) conv(S$runs[S$runs$data == s & S$runs$d == d & S$runs$method == m, ])
+num <- function(z) ifelse(z >= 100, formatC(signif(z, 3), format = "d", big.mark = ","), formatC(signif(z, 2), format = "fg", digits = 2))
+clock <- function(z) ifelse(z < 90, paste(num(z), "s"), paste(num(z/60), "min"))
+g <- expand.grid(d = 1:2, data = sets, stringsAsFactors = FALSE)
+column <- function(m, f) mapply(function(s, d) { v <- f(s, d, m); if (is.na(v$z)) "" else if (!ok(s, d, m)) "not converged" else v$t }, g$data, g$d)
+sa <- S$agree[S$agree$method == "v6", ]
+vs <- function(s, d, m, w, col = "min") rate(s, d, "v6", w, col)/rate(s, d, m, w, col)
+span <- function(m, w, i = seq_len(nrow(g))) { z <- mapply(vs, g$data[i], g$d[i], m, w); paste(num(min(z)), "to", num(max(z))) }
+nrep <- function(s, d, m) length(unique(S$runs$rep[S$runs$data == s & S$runs$d == d & S$runs$method == m]))
+```
+
+Stan (Carpenter et al. 2017) is a natural alternative: the model takes a few lines to write, and its
+sampler, a form of Hamiltonian Monte Carlo, updates all parameters together. How do the
+two compare?
+
+### Making the comparison fair
+
+* **Same model.** The probit model above with the default priors of `ideal()`, on the same votes.
+* **Same chains.** Four chains at the same time, one core each, from the same four
+  starting values: the default start of `ideal()`, and three with standard normal noise added.
+  Where a noisy start made some observed vote so improbable that Stan could not evaluate it,
+  we shrank its item parameters, for every method.
+* **Same yardstick.** Bulk effective sample size from the **posterior** package (Vehtari et al. 2021), pooled over the
+  chains and divided by the time taken by the slowest one. Draws are first reduced to
+  identified quantities, as described below.
+* **Stan at its best.** We timed several ways of writing the likelihood and used the fastest
+  exact one, which needs about a third of the time per gradient of `std_normal_lcdf()`. Stan's
+  compiler optimization (`O1`) was on. Stan's times are its own, and exclude
+  compiling and reading output; those for `ideal()` include everything.
+
+We also ran a logit version in Stan. It is a different model, with a different posterior, but it is cheaper to
+compute and is what many people would write. Stan ran with its
+default settings, including 1,000 warm-up and 1,000 saved iterations per chain.
+
+The runs used the computer described above, and CmdStan `r S$cmdstan`. They were made one at a
+time, and any that overlapped with another or were interrupted by the computer sleeping were
+discarded and repeated. The tables show medians over
+`r nrep("s109", 1, "stan")` replicates for the Court and Senate. For the 117th House there
+are two for classic, v6 and Stan's probit model with $d = 1$, and only one for the probit model with $d = 2$
+and for the logit model. Difficulties were not recorded in the first round of runs, so most of the figures for
+item parameters rest on one replicate fewer.
+
+### Normalization
+
+No identifying restriction is imposed while sampling, by any method. The likelihood
+does not change if every $x_i$ is replaced by $Ax_i + c$, for any invertible
+matrix $A$, and the item parameters are adjusted to match. So each draw is normalized afterwards:
+
+1. center the ideal points at zero;
+2. transform them to have identity covariance across legislators;
+3. rotate or reflect them to be as close as possible to a fixed reference (orthogonal
+   Procrustes), the same one for every method.
+
+The inverse transformation is applied to the item parameters. With $d = 1$ this is the familiar
+mean zero, unit variance normalization. With $d = 2$ the axes have no substantive meaning, and
+a weak second dimension is given the same variance as the first, so its weakness shows up in
+the discriminations. Which parameter is slowest can depend on the normalization. The fitted values
+$x_i'\beta_j - \alpha_j$ cannot, so we report them as well.
+
+### Same answers
+
+Stan shares no code with **pscl**, so this is also an independent check on v6. Across the
+three data sets, posterior means from v6 and from Stan's probit model never differ by more than
+`r formatC(max(sa$max), format = "f", digits = 2)` posterior standard deviations, and the differences are of the size
+that Monte Carlo error predicts (root mean square $z$ statistics between
+`r formatC(min(sa$z), format = "f", digits = 2)` and `r formatC(max(sa$z), format = "f", digits = 2)`;
+the statistics within a run are correlated, so some variation around one is expected).
+On the 117th House, where v6 and classic disagree, Stan agrees with v6.
+
+### The slowest parameters
+
+A run is finished only when its slowest parameter is, so we look at the ideal
+point and the item parameter (discrimination or difficulty) with the *fewest* effective draws.
+These are effective draws per second of sampling, leaving out burn-in and warm-up. "Not converged"
+means that some R-hat statistic was 1.1 or more:
+
+```{r stan-slowest, echo = FALSE}
+tab <- function(w, col) {
+  f <- function(s, d, m) { z <- rate(s, d, m, w, col); list(z = z, t = num(z)) }
+  z <- sapply(meth, column, f = f); colnames(z) <- c("classic", "Stan, probit", "Stan, logit", "v6")
+  r <- mapply(function(s, d) rate(s, d, "v6", w, col)/rate(s, d, "stan", w, col), g$data, g$d)
+  data.frame(Data = label[g$data], d = g$d, z, `v6 / Stan probit` = paste0(num(r), "x"), check.names = FALSE)
+}
+knitr::kable(tab("x", "min"), row.names = FALSE, align = "lrrrrrr", caption = "Slowest ideal point")
+knitr::kable(tab("item", "min"), row.names = FALSE, align = "lrrrrrr", caption = "Slowest item parameter")
+knitr::kable(tab("fitted", "min"), row.names = FALSE, align = "lrrrrrr", caption = "Slowest of 400 fitted values, chosen at random")
+```
+
+For comparison, this is the *median* ideal point:
+
+```{r stan-median, echo = FALSE}
+knitr::kable(tab("x", "median"), row.names = FALSE, align = "lrrrrrr", caption = "Median ideal point")
+```
+
+### Time to a usable answer
+
+Burn-in matters too. This is the time needed, including burn-in or warm-up, for
+*every* ideal point and item parameter to reach an effective sample size of 400:
+
+```{r stan-ready, echo = FALSE}
+f <- function(s, d, m) { z <- ready(s, d, m); list(z = z, t = clock(z)) }
+z <- sapply(meth, column, f = f); colnames(z) <- c("classic", "Stan, probit", "Stan, logit", "v6")
+knitr::kable(data.frame(Data = label[g$data], d = g$d, z, check.names = FALSE), row.names = FALSE, align = "lrrrrr")
+```
+
+Against Stan's probit model, which has the same posterior, v6 gives
+`r span("stan", "x")` times as many effective draws per second for the slowest ideal point, and
+`r span("stan", "item")` times as many for the slowest item parameter. It also needs far less time to warm up. Some
+qualifications:
+
+* **On small problems the choice hardly matters.** On the Supreme Court data Stan's logit
+  model is somewhat faster than v6 for ideal points when $d = 1$ (v6 has
+  `r num(vs("sc9497", 1, "stanlogit", "x"))` times its rate for the slowest), and every method
+  except classic is done in seconds. On the larger data sets v6 has
+  `r span("stanlogit", "x", 3:6)` times the logit model's rate.
+* **Two dimensions on the House are hard for every method.** v6's advantage over Stan's probit model for
+  the slowest ideal point falls from `r num(vs("H117", 1, "stan", "x"))` times with $d = 1$ to
+  `r num(vs("H117", 2, "stan", "x"))` times with $d = 2$. In one of the v6 runs, 40,000 iterations after burn-in
+  gave the slowest ideal point only
+  `r num(min(sel("H117", 2, "v6", "x")$min))` effective draws. A problem like this needs a longer run than we used.
+* **The slowest of many parameters is a noisy measure,** and the House figures come from one or two
+  runs. Read those ratios as approximate.
+* **This is one computer and one use of Stan,** with one thread per chain and default settings. Stan also
+  fits models that `ideal()` cannot.
+
+## Recommendations
+
+* Use `.backend = "v6"` for new work, particularly with large chambers, highly
+  polarized voting, or more than one dimension.
+* Set `burnin` to at least a few hundred iterations, and preferably more.
+* Run several chains, and check convergence on identified quantities. Look at the
+  slowest parameters, not just typical ones, and run longer if they fall short.
+* Re-run any analysis that used `impute = TRUE` with an earlier version of
+  **pscl**. A bug in the classic sampler, fixed in version 1.6.0, gave
+  ideal points the wrong mean and variance. The default,
+  `impute = FALSE`, was not affected.
+* `"classic"` remains the default, so that existing scripts give the same results.
+
+## Reproducing the results
+
+The Supreme Court example is run when this vignette is built. The other results
+take hours, so they are stored with the package. The script that produced them is
+
+```{r script, eval = FALSE}
+system.file("ideal-v6", "benchmark.R", package = "pscl")
+```
+
+The Stan programs and the scripts for that comparison are in
+`system.file("ideal-v6", "stan", package = "pscl")`. They need
+[CmdStan](https://mc-stan.org) and the **cmdstanr** package.
+
+`sc9497` and `s109` are included in the package. Votes for the 117th House are from
+[Voteview](https://voteview.com) (Lewis et al.).
+
+## References
+
+Albert, James H. and Siddhartha Chib. 1993. Bayesian Analysis of Binary and Polychotomous
+Response Data. *Journal of the American Statistical Association* 88:669--679.
+
+Carpenter, Bob, Andrew Gelman, Matthew D. Hoffman, Daniel Lee, Ben Goodrich, Michael
+Betancourt, Marcus Brubaker, Jiqiang Guo, Peter Li and Allen Riddell. 2017. Stan: A
+Probabilistic Programming Language. *Journal of Statistical Software* 76(1):1--32.
+
+Lewis, Jeffrey B., Keith Poole, Howard Rosenthal, Adam Boche, Aaron Rudkin and Luke Sonnet.
+Voteview: Congressional Roll-Call Votes Database. https://voteview.com/
+
+Liu, Jun S. and Ying Nian Wu. 1999. Parameter Expansion for Data Augmentation. *Journal of
+the American Statistical Association* 94:1264--1274.
+
+Vehtari, Aki, Andrew Gelman, Daniel Simpson, Bob Carpenter and Paul-Christian Bürkner. 2021.
+Rank-Normalization, Folding, and Localization: An Improved $\widehat{R}$ for Assessing Convergence
+of MCMC. *Bayesian Analysis* 16:667--718.
+
+Vihola, Matti. 2012. Robust adaptive Metropolis algorithm with coerced acceptance rate.
+*Statistics and Computing* 22:997--1008.

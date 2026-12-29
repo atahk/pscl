@@ -1,5 +1,10 @@
 ## Checks on the C backends of ideal(). Seeds are fixed, so results are
 ## deterministic on a given platform.
+##
+## Sections 1-4 are quick and always run. Sections 5-6 compare long runs of the
+## backends with "classic"; they are slow, so they are skipped unless the
+## environment variable NOT_CRAN is "true" (devtools sets it):
+##   NOT_CRAN=true R CMD check pscl_x.y.z.tar.gz
 library(pscl)
 
 ## 1. PCG/ziggurat normal generator used by v5 and v6
@@ -10,6 +15,16 @@ stopifnot(abs(mean(z)) < 5/sqrt(N),
 for (cut in c(0.5, 1, 2, 3, 3.5, 4)) {
   p <- 2*pnorm(-cut)
   stopifnot(abs(mean(abs(z) > cut) - p) < 5*sqrt(p*(1 - p)/N))
+}
+
+## 1b. probit log-likelihood used by v6, including extreme predictors
+set.seed(1)
+for (sc in c(0.1, 1, 5, 30, 1000)) for (M in c(1L, 7L, 8L, 500L)) {
+  mu <- rnorm(M, sd = sc)
+  s <- sample(c(-1, 0, 1), M, replace = TRUE, prob = c(.45, .1, .45))
+  ll <- .C("probit_loglik_test", M, s, mu, out = 0, PACKAGE = "pscl")$out
+  ref <- sum(pnorm(s*mu, log.p = TRUE)[s != 0])
+  stopifnot(abs(ll - ref) <= 1e-9*(M + abs(ref)))
 }
 
 ## simulated roll calls, with missing votes
@@ -56,29 +71,49 @@ stopifnot(nrow(g) == dim(a$x)[1],
           max(abs(g[, 1 + 1:n] - a$x[, , 1])) < 1e-5,
           max(abs(g[, 1 + n + 1:(2*a$m)] - matrix(a$beta, nrow(g)))) < 1e-5)
 
-## 5. v5 and v6 agree with classic on normalized posterior means and SDs
-##    (classic and v6 also with impute = TRUE: imputing missing votes from the model
-##    must leave the posterior unchanged)
-post <- function(backend, ...) {
-  f <- run(backend, maxiter = 42000, burnin = 2000, thin = 20, ...)
-  xs <- f$x[-1, , 1]; b <- f$beta[-1, , ]
-  mx <- rowMeans(xs); s <- apply(xs, 1, sd)
-  if (cor(colMeans(xs), x) < 0) s <- -s      # align polarity to the truth
-  list(x = (xs - mx)/s, disc = b[, , 1]*s, diff = b[, , 2] - mx*b[, , 1])
-}
-ref <- post("classic")
-fits <- list("classic impute" = post("classic", impute = TRUE),
-             v5 = post("v5"), v6 = post("v6"),
-             "v6 impute" = post("v6", impute = TRUE))
-for (bk in names(fits)) {
-  new <- fits[[bk]]
-  for (k in names(ref)) {
-    s0 <- apply(ref[[k]], 2, sd)
-    dm <- (colMeans(new[[k]]) - colMeans(ref[[k]]))/s0
-    rs <- apply(new[[k]], 2, sd)/s0
-    cat(sprintf("%-14s %-4s rms mean diff %.3f SD, median SD ratio %.3f\n",
-                bk, k, sqrt(mean(dm^2)), median(rs)))
-    ## tolerances are several times the Monte Carlo error
-    stopifnot(sqrt(mean(dm^2)) < 0.15, abs(median(rs) - 1) < 0.04)
+if (identical(Sys.getenv("NOT_CRAN"), "true")) {
+
+  ## 5. v5 and v6 agree with classic on normalized posterior means and SDs
+  ##    (classic and v6 also with impute = TRUE: imputing missing votes from the model
+  ##    must leave the posterior unchanged)
+  post <- function(backend, ...) {
+    f <- run(backend, maxiter = 42000, burnin = 2000, thin = 20, ...)
+    xs <- f$x[-1, , 1]; b <- f$beta[-1, , ]
+    mx <- rowMeans(xs); s <- apply(xs, 1, sd)
+    if (cor(colMeans(xs), x) < 0) s <- -s      # align polarity to the truth
+    list(x = (xs - mx)/s, disc = b[, , 1]*s, diff = b[, , 2] - mx*b[, , 1])
   }
-}
+  ref <- post("classic")
+  fits <- list("classic impute" = post("classic", impute = TRUE),
+               v5 = post("v5"), v6 = post("v6"),
+               "v6 impute" = post("v6", impute = TRUE))
+  for (bk in names(fits)) {
+    new <- fits[[bk]]
+    for (k in names(ref)) {
+      s0 <- apply(ref[[k]], 2, sd)
+      dm <- (colMeans(new[[k]]) - colMeans(ref[[k]]))/s0
+      rs <- apply(new[[k]], 2, sd)/s0
+      cat(sprintf("%-14s %-4s rms mean diff %.3f SD, median SD ratio %.3f\n",
+                  bk, k, sqrt(mean(dm^2)), median(rs)))
+      ## tolerances are several times the Monte Carlo error
+      stopifnot(sqrt(mean(dm^2)) < 0.15, abs(median(rs) - 1) < 0.04)
+    }
+  }
+
+  ## 6. d = 2: compare fitted linear predictors, which do not depend on
+  ##    location, scale or rotation of the ideal points
+  fitted2 <- function(backend, ...) {
+    f <- run(backend, d = 2, maxiter = 22000, burnin = 2000, thin = 20, ...)
+    t(sapply(2:dim(f$x)[1], function(r)
+      f$x[r, , ] %*% t(f$beta[r, , 1:2]) - rep(f$beta[r, , 3], each = n)))
+  }
+  ref <- fitted2("classic")
+  new <- fitted2("v6")
+  s0 <- apply(ref, 2, sd)
+  dm <- (colMeans(new) - colMeans(ref))/s0
+  rs <- apply(new, 2, sd)/s0
+  cat(sprintf("v6 d=2 fitted: rms mean diff %.3f SD, median SD ratio %.3f\n",
+              sqrt(mean(dm^2)), median(rs)))
+  stopifnot(sqrt(mean(dm^2)) < 0.15, abs(median(rs) - 1) < 0.04)
+
+} else cat("NOT_CRAN is not \"true\": long comparisons with classic skipped\n")

@@ -456,7 +456,7 @@ coef.hurdle <- function(object, model = c("full", "count", "zero"), ...) {
   rval <- object$coefficients
   rval <- switch(model,
                  "full" = structure(c(rval$count, rval$zero),
-		   .Names = c(paste("count", names(rval$count), sep = "_"),
+		   names = c(paste("count", names(rval$count), sep = "_"),
                    paste("zero", names(rval$zero), sep = "_"))),
 		 "count" = rval$count,
 		 "zero" = rval$zero)
