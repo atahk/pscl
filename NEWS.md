@@ -65,6 +65,13 @@
 * Replaced the deprecated `.Names` argument in calls to `structure()`,
   which gives a warning in the development version of R.
 
+## Data
+
+* Corrected the spelling of Justice Breyer's name in `sc9497` (it was
+  "Bryer"), in `legis.names` and in the row names of `votes`. Code that
+  selects this justice by name needs the new spelling. The votes are
+  unchanged.
+
 ## Build
 
 * `src/Makevars` and `src/Makevars.win` now propagate
