@@ -293,16 +293,14 @@ void IDEAL_v5(int *n1, int *m1, int *d1, double *y1, int *maxiter1, int *thin1,
       {
         updatey_omp(ystar, y8, x, beta, n, m, d, rng, n_threads);
 #ifdef _OPENMP
-        #pragma omp master
-        { if (profile) ts1 = omp_get_wtime(); }
+        if (profile && omp_get_thread_num() == 0) ts1 = omp_get_wtime();
 #endif
 
         updatex_v3_omp(ystar, ok, beta, x, xp, xpv, n, m, d, impute,
                        v5_n_miss_i, v5_miss_j_for_i, v5_bpb_total,
                        scr, rng, n_threads);
 #ifdef _OPENMP
-        #pragma omp master
-        { if (profile) ts2 = omp_get_wtime(); }
+        if (profile && omp_get_thread_num() == 0) ts2 = omp_get_wtime();
 #endif
 
         #pragma omp single
@@ -310,8 +308,7 @@ void IDEAL_v5(int *n1, int *m1, int *d1, double *y1, int *maxiter1, int *thin1,
           makexreg(xreg, x, n, d, q);
         }
 #ifdef _OPENMP
-        #pragma omp master
-        { if (profile) ts3 = omp_get_wtime(); }
+        if (profile && omp_get_thread_num() == 0) ts3 = omp_get_wtime();
 #endif
 
         if (*limitvoters1 > 0)
@@ -324,8 +321,7 @@ void IDEAL_v5(int *n1, int *m1, int *d1, double *y1, int *maxiter1, int *thin1,
                          v5_n_miss_j, v5_miss_i_for_j, v5_xpx_total,
                          scr, rng, n_threads);
 #ifdef _OPENMP
-        #pragma omp master
-        { if (profile) ts4 = omp_get_wtime(); }
+        if (profile && omp_get_thread_num() == 0) ts4 = omp_get_wtime();
 #endif
       }
 
