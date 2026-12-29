@@ -5,8 +5,9 @@ Title: Political Science Computational Laboratory
 Authors@R: c(
   person("Simon", "Jackman",
          role = c("aut", "cre"),
-         email = "simon.jackman@sydney.edu.au",
-         comment = c(ORCID = "0000-0001-7421-4034")
+         email = "simon.jackman@canberra.edu.au",
+         comment = c(ORCID = "0000-0001-7421-4034",
+                     affiliation = "Canberra School of Government, University of Canberra")
          ),
   person("Alex", "Tahk", role = c("ctb"), comment = c(ORCID = "0000-0001-7895-9420")),
   person("Achim", "Zeileis", role = c("ctb"), comment = c(ORCID = "0000-0003-0918-3766")),
