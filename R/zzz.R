@@ -1,6 +1,3 @@
-## ## for creating a package
-.package.Name <- "pscl"
-
 ##.First.lib <- function(lib,pkg){
 ##  library.dynam(.package.Name,
 ##                pkg,

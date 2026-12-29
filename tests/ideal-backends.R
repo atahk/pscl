@@ -9,7 +9,7 @@ library(pscl)
 
 ## 1. PCG/ziggurat normal generator used by v5 and v6
 N <- 2e6L
-z <- .C("pcg_norm_draws", N, 1L, out = double(N), PACKAGE = "pscl")$out
+z <- .C(pscl:::C_pcg_norm_draws, N, 1L, out = double(N))$out
 stopifnot(abs(mean(z)) < 5/sqrt(N),
           abs(mean(z^2) - 1) < 5*sqrt(2/N))
 for (cut in c(0.5, 1, 2, 3, 3.5, 4)) {
@@ -22,7 +22,7 @@ set.seed(1)
 for (sc in c(0.1, 1, 5, 30, 1000)) for (M in c(1L, 7L, 8L, 500L)) {
   mu <- rnorm(M, sd = sc)
   s <- sample(c(-1, 0, 1), M, replace = TRUE, prob = c(.45, .1, .45))
-  ll <- .C("probit_loglik_test", M, s, mu, out = 0, PACKAGE = "pscl")$out
+  ll <- .C(pscl:::C_probit_loglik_test, M, s, mu, out = 0)$out
   ref <- sum(pnorm(s*mu, log.p = TRUE)[s != 0])
   stopifnot(abs(ll - ref) <= 1e-9*(M + abs(ref)))
 }
@@ -54,6 +54,15 @@ for (d in 1:2) {
   a <- run("v6", d = d, n.threads = 1L)
   b <- run("v6", d = d, n.threads = 2L)
   stopifnot(identical(a$x, b$x), identical(a$beta, b$beta))
+}
+
+## 2b. chains run in parallel (separate R processes on Windows) match chains
+##     run one after another
+for (bk in c("v6", "classic")) {
+  a <- run(bk, n.chains = 2L, mc.cores = 1L)
+  b <- run(bk, n.chains = 2L, mc.cores = 2L)
+  for (i in 1:2)
+    stopifnot(identical(a[[i]]$x, b[[i]]$x), identical(a[[i]]$beta, b[[i]]$beta))
 }
 
 ## 3. every option path returns finite draws of the right shape

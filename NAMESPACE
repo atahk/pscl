@@ -1,4 +1,4 @@
-useDynLib("pscl")
+useDynLib("pscl", .registration = TRUE, .fixes = "C_")
 
 export("hurdle", "hurdle.control", "hurdletest",
        "zeroinfl", "zeroinfl.control",

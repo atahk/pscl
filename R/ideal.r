@@ -23,13 +23,6 @@ ideal <- function(object,
                   .backend=c("v6","classic","v2","v3","v4","v5")){
 
   .backend <- match.arg(.backend)
-  .c_entry <- switch(.backend,
-                     classic = "IDEAL",
-                     v2      = "IDEAL_v2",
-                     v3      = "IDEAL_v3",
-                     v4      = "IDEAL_v4",
-                     v5      = "IDEAL_v5",
-                     v6      = "IDEAL_v6")
   .threaded <- .backend %in% c("v5","v6")
   n.threads <- max(1L, as.integer(n.threads))
   if (!.threaded && n.threads > 1L) {
@@ -458,6 +451,16 @@ ideal <- function(object,
   ## helper: run one chain through .C and assemble the ideal object
   ## ############################################
   runOneChain <- function(chain_idx) {
+    ## Look the C routine up here, not in ideal() itself: these objects hold
+    ## pointers, which do not survive being sent to a PSOCK worker.
+    .c_entry <- switch(.backend,
+                       classic = C_IDEAL,
+                       v2      = C_IDEAL_v2,
+                       v3      = C_IDEAL_v3,
+                       v4      = C_IDEAL_v4,
+                       v5      = C_IDEAL_v5,
+                       v6      = C_IDEAL_v6)
+
     if (n.chains > 1L) set.seed(seeds[chain_idx])
     cs <- chain_starts[[chain_idx]]
     xs <- cs$x
@@ -497,7 +500,6 @@ ideal <- function(object,
       cat("\n", file=file_i, append=TRUE)
 
       .C_args <- list(.c_entry,
-                      PACKAGE=.package.Name,
                       as.integer(n),
                       as.integer(m),
                       as.integer(d),
@@ -526,7 +528,6 @@ ideal <- function(object,
     }
     else if (!store.item) {
       .C_args <- list(.c_entry,
-                      PACKAGE=.package.Name,
                       as.integer(n),
                       as.integer(m),
                       as.integer(d),
@@ -555,7 +556,6 @@ ideal <- function(object,
     }
     else {
       .C_args <- list(.c_entry,
-                      PACKAGE=.package.Name,
                       as.integer(n), as.integer(m), as.integer(d), as.double(yToC),
                       as.integer(maxiter), as.integer(thin), as.integer(impute),
                       as.integer(mda),
@@ -675,7 +675,7 @@ ideal <- function(object,
     ## parLapply() serialises runOneChain together with its enclosing
     ## environment, so all free variables (priors, starts, yToC, seeds,
     ## ...) travel to each worker. The worker needs pscl loaded so that
-    ## .package.Name and the native entry points resolve.
+    ## the native entry points resolve.
     cl_ <- parallel::makeCluster(workers)
     on.exit(parallel::stopCluster(cl_), add = TRUE)
     parallel::clusterEvalQ(cl_, {
