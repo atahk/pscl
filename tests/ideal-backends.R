@@ -56,9 +56,11 @@ for (d in 1:2) {
   stopifnot(identical(a$x, b$x), identical(a$beta, b$beta))
 }
 
-## 2b. chains run in parallel (separate R processes on Windows) match chains
-##     run one after another
-for (bk in c("v6", "classic")) {
+## 2b. on Windows, chains run in parallel (in separate R processes) match
+##     chains run one after another. Not run elsewhere: there the chains are
+##     forked and share this script's file position with the main process, and
+##     under valgrind that makes R read parts of the script twice.
+if (.Platform$OS.type == "windows") for (bk in c("v6", "classic")) {
   a <- run(bk, n.chains = 2L, mc.cores = 1L)
   b <- run(bk, n.chains = 2L, mc.cores = 2L)
   for (i in 1:2)
