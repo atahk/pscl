@@ -41,6 +41,8 @@ static void build_missing_index(int **ok, int n, int m)
 {
   int i, j, cnt, idx;
 
+  if (n < 1 || m < 1) error("no votes to analyze");
+
   v3_n_miss_i = ivector(n);
   v3_n_miss_j = ivector(m);
   for (i = 0; i < n; i++) v3_n_miss_i[i] = 0;

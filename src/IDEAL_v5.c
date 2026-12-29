@@ -54,6 +54,8 @@ static void v5_build_missing_index(int **ok, int n, int m)
 {
   int i, j, cnt, idx;
 
+  if (n < 1 || m < 1) error("no votes to analyze");
+
   v5_n_miss_i = ivector(n);
   v5_n_miss_j = ivector(m);
   for (i = 0; i < n; i++) v5_n_miss_i[i] = 0;
@@ -149,6 +151,7 @@ void IDEAL_v5(int *n1, int *m1, int *d1, double *y1, int *maxiter1, int *thin1,
 
   n = *n1;
   m = *m1;
+  if (n < 1 || m < 1) error("no votes to analyze");
   d = *d1;
   maxiter = *maxiter1;
   thin = *thin1;
