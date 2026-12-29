@@ -5,3 +5,4 @@
 ^RStudio\.app$
 ^pscl_.*\.tar\.gz$
 ^TODO$
+^\.github$
