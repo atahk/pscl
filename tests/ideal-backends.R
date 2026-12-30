@@ -54,7 +54,16 @@ for (d in 1:2) {
   a <- run("v6", d = d, n.threads = 1L)
   b <- run("v6", d = d, n.threads = 2L)
   stopifnot(identical(a$x, b$x), identical(a$beta, b$beta))
+  a2 <- run("v6", d = d, n.threads = 1L, .augment = FALSE)
+  b2 <- run("v6", d = d, n.threads = 2L, .augment = FALSE)
+  stopifnot(identical(a2$x, b2$x), identical(a2$beta, b2$beta),
+            !identical(a$x, a2$x))
 }
+## .augment = FALSE is ignored, with a warning, by other backends
+a <- run("classic")
+w <- tryCatch(run("classic", .augment = FALSE), warning = conditionMessage)
+b <- suppressWarnings(run("classic", .augment = FALSE))
+stopifnot(is.character(w), grepl("augment", w), identical(a$x, b$x))
 
 ## 2b. on Windows, chains run in parallel (in separate R processes) match
 ##     chains run one after another. Not run elsewhere: there the chains are
@@ -73,10 +82,12 @@ for (opt in list(list(impute = TRUE), list(use.voter = uv), list(burnin = 0),
                  list(impute = TRUE, use.voter = uv), list(d = 3),
                  list(normalize = TRUE), list(store.item = FALSE))) {
   a <- do.call(run, c(list("classic"), opt))
-  b <- do.call(run, c(list("v6"), opt))
-  stopifnot(identical(dimnames(a$x), dimnames(b$x)),
-            identical(dimnames(a$beta), dimnames(b$beta)),
-            all(is.finite(b$x)), all(is.finite(b$beta)))
+  for (aug in c(TRUE, FALSE)) {
+    b <- do.call(run, c(list("v6", .augment = aug), opt))
+    stopifnot(identical(dimnames(a$x), dimnames(b$x)),
+              identical(dimnames(a$beta), dimnames(b$beta)),
+              all(is.finite(b$x)), all(is.finite(b$beta)))
+  }
 }
 
 ## 4. file output holds the same draws as in-memory output
@@ -103,7 +114,8 @@ if (identical(Sys.getenv("NOT_CRAN"), "true")) {
   ref <- post("classic")
   fits <- list("classic impute" = post("classic", impute = TRUE),
                v5 = post("v5"), v6 = post("v6"),
-               "v6 impute" = post("v6", impute = TRUE))
+               "v6 impute" = post("v6", impute = TRUE),
+               "v6 no aug" = post("v6", .augment = FALSE))
   for (bk in names(fits)) {
     new <- fits[[bk]]
     for (k in names(ref)) {
@@ -119,18 +131,22 @@ if (identical(Sys.getenv("NOT_CRAN"), "true")) {
 
   ## 6. d = 2: compare fitted linear predictors, which do not depend on
   ##    location, scale or rotation of the ideal points
-  fitted2 <- function(backend, ...) {
-    f <- run(backend, d = 2, maxiter = 22000, burnin = 2000, thin = 20, ...)
+  fitted2 <- function(backend, ..., maxiter = 22000, burnin = 2000) {
+    f <- run(backend, d = 2, maxiter = maxiter, burnin = burnin, thin = 20, ...)
     t(sapply(2:dim(f$x)[1], function(r)
       f$x[r, , ] %*% t(f$beta[r, , 1:2]) - rep(f$beta[r, , 3], each = n)))
   }
   ref <- fitted2("classic")
-  new <- fitted2("v6")
   s0 <- apply(ref, 2, sd)
-  dm <- (colMeans(new) - colMeans(ref))/s0
-  rs <- apply(new, 2, sd)/s0
-  cat(sprintf("v6 d=2 fitted: rms mean diff %.3f SD, median SD ratio %.3f\n",
-              sqrt(mean(dm^2)), median(rs)))
-  stopifnot(sqrt(mean(dm^2)) < 0.15, abs(median(rs) - 1) < 0.04)
+  for (aug in c(TRUE, FALSE)) {
+    ## without augmentation, 2,000 iterations of burn-in are too few here
+    new <- if (aug) fitted2("v6") else
+      fitted2("v6", .augment = FALSE, maxiter = 110000, burnin = 10000)
+    dm <- (colMeans(new) - colMeans(ref))/s0
+    rs <- apply(new, 2, sd)/s0
+    cat(sprintf("v6 (.augment = %s) d=2 fitted: rms mean diff %.3f SD, median SD ratio %.3f\n",
+                aug, sqrt(mean(dm^2)), median(rs)))
+    stopifnot(sqrt(mean(dm^2)) < 0.15, abs(median(rs) - 1) < 0.04)
+  }
 
 } else cat("NOT_CRAN is not \"true\": long comparisons with classic skipped\n")

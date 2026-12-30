@@ -20,7 +20,8 @@ ideal <- function(object,
                   seed=NULL,
                   chain.sd=1.0,
                   n.threads=getOption("pscl.n.threads", 1L),
-                  .backend=c("v6","classic","v2","v3","v4","v5")){
+                  .backend=c("v6","classic","v2","v3","v4","v5"),
+                  .augment=TRUE){
 
   .backend <- match.arg(.backend)
   .threaded <- .backend %in% c("v5","v6")
@@ -29,6 +30,10 @@ ideal <- function(object,
     warning("n.threads > 1 is only used by .backend='v5' or 'v6'; ignored.\n")
     n.threads <- 1L
   }
+  if (!is.logical(.augment) || length(.augment) != 1L || is.na(.augment))
+    stop(".augment must be TRUE or FALSE\n")
+  if (.backend != "v6" && !.augment)
+    warning(".augment = FALSE is only used by .backend='v6'; ignored.\n")
 
   n.chains <- as.integer(n.chains)
   if (is.na(n.chains) || n.chains < 1L)
@@ -461,6 +466,10 @@ ideal <- function(object,
                        v5      = C_IDEAL_v5,
                        v6      = C_IDEAL_v6)
 
+    ## arguments that only some backends take
+    .C_extra <- c(if (.threaded) list(as.integer(n.threads)),
+                  if (.backend == "v6") list(.augment))
+
     if (n.chains > 1L) set.seed(seeds[chain_idx])
     cs <- chain_starts[[chain_idx]]
     xs <- cs$x
@@ -523,7 +532,7 @@ ideal <- function(object,
                       as.logical(chain_verbose),
                       as.logical(!is.null(use.voter)),
                       as.integer(use.voter))
-      if (.threaded) .C_args <- c(.C_args, list(as.integer(n.threads)))
+      .C_args <- c(.C_args, .C_extra)
       output <- do.call(.C, .C_args)
     }
     else if (!store.item) {
@@ -551,7 +560,7 @@ ideal <- function(object,
                       as.logical(chain_verbose),
                       as.logical(!is.null(use.voter)),
                       as.integer(use.voter))
-      if (.threaded) .C_args <- c(.C_args, list(as.integer(n.threads)))
+      .C_args <- c(.C_args, .C_extra)
       output <- do.call(.C, .C_args)
     }
     else {
@@ -570,7 +579,7 @@ ideal <- function(object,
                       as.logical(chain_verbose),
                       as.logical(!is.null(use.voter)),
                       as.integer(use.voter))
-      if (.threaded) .C_args <- c(.C_args, list(as.integer(n.threads)))
+      .C_args <- c(.C_args, .C_extra)
       output <- do.call(.C, .C_args)
     }
 

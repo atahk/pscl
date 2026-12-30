@@ -45,6 +45,12 @@
   integrated out. The gains are largest for legislators and items whose
   votes are almost all predictable. For a given `seed`, results do not depend on `n.threads`.
 
+* New `.augment` argument, used by `"v6"`. `.augment = FALSE` drops data
+  augmentation and updates parameters by Metropolis steps alone. The
+  posterior is the same. It gave about 20% more effective draws per
+  second for one-dimensional models of recent U.S. Houses, but was slower in
+  most other settings, so the default is `TRUE`.
+
 * New vignette, `vignette("ideal-v6")`, compares the `"classic"` and
   `"v6"` backends: agreement, mixing and speed on three sets of roll calls.
   It also compares both with Stan, on effective draws per second.

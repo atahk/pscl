@@ -39,6 +39,10 @@
  **      burn-in (robust adaptive Metropolis, Vihola 2012), and are
  **      fixed from then on.
  **
+ ** With augment = 0, ystar is never drawn: move (3) alone updates x and
+ ** beta, and move (1) does not apply. Each iteration takes
+ ** about 25 to 40 percent less time, but usually mixes less well.
+ **
  ** RNG: one PCG32 stream per legislator and per item, seeded from R's
  ** RNG; the X'ystar accumulation uses a fixed number of blocks. Results
  ** are therefore identical for any number of threads.
@@ -325,11 +329,12 @@ void IDEAL_v6(int *n1, int *m1, int *d1, double *y, int *maxiter1, int *thin1,
               double *xpv, double *bp, double *bpv,
               double *xstart, double *bstart, double *xoutput, double *boutput,
               int *burnin1, int *usefile, int *bsave, char **filename1, int *verbose1,
-              int *limitvoters1, int *usevoter, int *nthreads1)
+              int *limitvoters1, int *usevoter, int *nthreads1, int *augment1)
 {
   const int n = *n1, m = *m1, d = *d1, q = d + 1, w = q + 1;
   const int maxiter = *maxiter1, thin = *thin1, burnin = *burnin1;
   const int impute = *impute1, limit = *limitvoters1 > 0;
+  const int augment = *augment1;
   const size_t xlen = (size_t)n * d, blen = (size_t)m * q;
   const size_t acclen = (size_t)w * m;
   const size_t wrk = (size_t)q * q + 4 * (size_t)q;
@@ -498,6 +503,12 @@ void IDEAL_v6(int *n1, int *m1, int *d1, double *y, int *maxiter1, int *thin1,
                             Sx + (size_t)i * d * d, eta,
                             mu, mu1, prop, u, P, &g);
 
+            if (!augment) {
+              for (k = 0; k < d; k++) x[i + (size_t)k*n] = out[k];
+              rx[i] = g;
+              continue;
+            }
+
             /* ystar = sign * t with t = sign*mu + z, z ~ N(0,1), t > 0.
                Try one draw everywhere, then redo only the rejections
                with the tail-safe truncated normal sampler. */
@@ -580,7 +591,7 @@ void IDEAL_v6(int *n1, int *m1, int *d1, double *y, int *maxiter1, int *thin1,
 #endif
         for (t = 0; t < w; t++) {
           double *a = acc + (size_t)t * m;
-          for (blk = 1; blk < V6_BLOCKS; blk++) {
+          for (blk = 1; augment && blk < V6_BLOCKS; blk++) {
             const double *f = acc + blk * acclen + (size_t)t * m;
             for (j = 0; j < m; j++) a[j] += f[j];
           }
@@ -603,48 +614,52 @@ void IDEAL_v6(int *n1, int *m1, int *d1, double *y, int *maxiter1, int *thin1,
           memcpy(xreg, x, xlen * sizeof(double));
         }
 
-        /* beta[j,] | ystar, x */
+        /* beta[j,] | ystar, x, if augment; then beta[j,] | y, x */
 #ifdef _OPENMP
         #pragma omp for schedule(static)
 #endif
         for (j = 0; j < m; j++) {
-          int zero_mean = 1, nobs = nobs_all;
-          for (k = 0; k < q*q; k++) P[k] = XX[k];
-          if (!impute)
-            for (z = mj[j]; z < mj[j+1]; z++) {
-              i = mjl[z];
-              if (limit && usevoter[i] <= 0) continue;
-              nobs--;
-              for (k = 0; k < q; k++) {
-                const double xk = k < d ? x[i + (size_t)k*n] : -1.0;
-                for (l = 0; l < q; l++)
-                  P[k*q+l] -= xk * (l < d ? x[i + (size_t)l*n] : -1.0);
+          if (!augment) {
+            for (k = 0; k < q; k++) out[k] = b[j + (size_t)k*m];
+          } else {
+            int zero_mean = 1, nobs = nobs_all;
+            for (k = 0; k < q*q; k++) P[k] = XX[k];
+            if (!impute)
+              for (z = mj[j]; z < mj[j+1]; z++) {
+                i = mjl[z];
+                if (limit && usevoter[i] <= 0) continue;
+                nobs--;
+                for (k = 0; k < q; k++) {
+                  const double xk = k < d ? x[i + (size_t)k*n] : -1.0;
+                  for (l = 0; l < q; l++)
+                    P[k*q+l] -= xk * (l < d ? x[i + (size_t)l*n] : -1.0);
+                }
+              }
+            for (k = 0; k < q; k++) {
+              const size_t jk = j + (size_t)k*m;
+              P[k*q+k] += bpv[jk];
+              r[k] = acc[jk] + bpv[jk] * bp[jk];
+              if (bp[jk] != 0.0) zero_mean = 0;
+            }
+            if (!chol_lower(P, q)) {
+#ifdef _OPENMP
+              #pragma omp atomic write
+#endif
+              bad = 1;
+              continue;
+            }
+            forward_solve(P, q, r, u);
+
+            if (zero_mean && nobs > 0) {  /* PX-DA rescaling of ystar[,j] */
+              double rss = acc[j + (size_t)q*m];
+              for (k = 0; k < q; k++) rss -= u[k] * u[k];
+              if (rss > 0.0) {
+                const double scale = sqrt(2.0 * pcg_gamma(&rb[j], 0.5 * nobs) / rss);
+                for (k = 0; k < q; k++) u[k] *= scale;
               }
             }
-          for (k = 0; k < q; k++) {
-            const size_t jk = j + (size_t)k*m;
-            P[k*q+k] += bpv[jk];
-            r[k] = acc[jk] + bpv[jk] * bp[jk];
-            if (bp[jk] != 0.0) zero_mean = 0;
+            draw_mvn(P, q, u, out, &rb[j]);
           }
-          if (!chol_lower(P, q)) {
-#ifdef _OPENMP
-            #pragma omp atomic write
-#endif
-            bad = 1;
-            continue;
-          }
-          forward_solve(P, q, r, u);
-
-          if (zero_mean && nobs > 0) {  /* PX-DA rescaling of ystar[,j] */
-            double rss = acc[j + (size_t)q*m];
-            for (k = 0; k < q; k++) rss -= u[k] * u[k];
-            if (rss > 0.0) {
-              const double scale = sqrt(2.0 * pcg_gamma(&rb[j], 0.5 * nobs) / rss);
-              for (k = 0; k < q; k++) u[k] *= scale;
-            }
-          }
-          draw_mvn(P, q, u, out, &rb[j]);
 
           /* beta[j,] | x, y: ystar integrated out */
           linear_predictor(mu, out, xreg, NULL, n, q);

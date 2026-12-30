@@ -23,7 +23,8 @@ ideal(object, codes = object$codes,
       seed = NULL,
       chain.sd = 1.0,
       n.threads = getOption("pscl.n.threads", 1L),
-      .backend = c("v6", "classic", "v2", "v3", "v4", "v5"))
+      .backend = c("v6", "classic", "v2", "v3", "v4", "v5"),
+      .augment = TRUE)
 }
 
 \arguments{
@@ -173,6 +174,14 @@ ideal(object, codes = object$codes,
     comparison; \code{"v5"} is a multi-threaded OpenMP implementation of
     the classic sampler. The leading dot signals that the option set may
     change between releases.}
+
+  \item{.augment}{\code{\link{logical}}, used only by
+    \code{.backend = "v6"}. The default, \code{TRUE}, combines
+    data-augmented Gibbs steps with Metropolis steps. \code{FALSE} uses
+    the Metropolis steps alone: the same posterior, sampled about 20
+    percent more efficiently for one-dimensional models of recent
+    U.S. Houses, but less efficiently in most other settings; see
+    Details.}
 }
 
 \details{The function fits a \code{d}+1 parameter item-response model to
@@ -364,6 +373,20 @@ ideal(object, codes = object$codes,
   first \code{burnin} iterations (Vihola 2012) and then held fixed, so
   \code{burnin} should be at least a few hundred.
   \code{vignette("ideal-v6")} compares this backend with \code{"classic"}.
+
+  \strong{Sampling without data augmentation}.  With
+  \code{.augment = FALSE}, the \code{"v6"} backend never draws the latent
+  responses. The ideal points and item parameters are updated only by
+  the Metropolis steps and, when \code{d = 1}, the joint shift and
+  rescaling. Each iteration is faster, but usually yields fewer
+  effective draws. Consider it when \code{d = 1}, the legislature is
+  large and nearly all votes are predictable: for the 115th to 117th
+  U.S. Houses it gave about 20 percent more effective draws per second.
+  With two dimensions or less predictable votes it was usually no
+  better, and it was often 20 to 40 percent less efficient. It relies entirely on the
+  proposals tuned during \code{burnin}, and in our tests sometimes needed a
+  longer burn-in than the default sampler, so use several thousand
+  burn-in iterations and check convergence.
 
   \strong{Assessing convergence}.  Trace plots, effective sample sizes
   and other convergence diagnostics should be computed for identified
