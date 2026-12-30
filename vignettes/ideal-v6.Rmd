@@ -1,10 +1,14 @@
 ---
-title: "Faster, better-mixing ideal point estimation: classic and v6"
+title: "Faster, better-mixing ideal point estimation: classic ideal and v6"
 author: "Simon Jackman"
 date: "`r Sys.Date()`"
-output: rmarkdown::html_vignette
+output:
+  rmarkdown::html_vignette: default
+  rmarkdown::pdf_document:
+    latex_engine: xelatex
+    pandoc_args: ["--lua-filter=jss-macros.lua"]
 vignette: >
-  %\VignetteIndexEntry{Faster, better-mixing ideal point estimation: classic and v6}
+  %\VignetteIndexEntry{Faster, better-mixing ideal point estimation: classic ideal and v6}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -28,25 +32,31 @@ S <- readRDS(system.file("ideal-v6", "stan.rds", package = "pscl"))
 have.coda <- requireNamespace("coda", quietly = TRUE)
 ```
 
+<!-- HTML versions of the JSS macros: [R]{.proglang}, [pscl]{.pkg}; use backticks for \code{} -->
+```{css, echo = FALSE}
+.proglang { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.pkg { font-weight: bold; }
+```
+
 `ideal()` fits a Bayesian item-response model to roll call votes by Markov chain
-Monte Carlo. Its `.backend` argument selects the C code that does the sampling.
+Monte Carlo, sampling from the posterior density of the model parameters. 
+
+The `.backend` argument of `ideal()` selects the [C]{.proglang} code that does the sampling.
 This vignette compares two choices:
 
-* `"v6"`, the default since version 1.6.0, is a new sampler for the same model and the same posterior;
-* `"classic"` is the sampler used by earlier releases.
+* `v6`, the default since version 1.6.0, relies on Metropolis updates and parameter expansions that let the sampler move more freely through the parameter space.  This scheme is faster and mixes better than the earlier sampler.
 
-In the examples below, v6 takes less time per iteration and, more
-importantly, produces many more effective draws per iteration. The difference is
-large enough to matter for inference: on the 117th House, classic had not
-converged after `r two(25000)` iterations from its default starting values.
-We also compare both with Stan.
+* `classic` is the sampler used by earlier releases, relying on data augmentation which makes that makes each iteration a series of easily implemented Gibbs sampling steps.   
 
-Calls to `ideal()` use v6 unless told otherwise. To get the earlier sampler, for example
-to reproduce results from an earlier release, add one argument:
+In the examples below, `v6` takes less time per iteration and, more
+importantly, produces many more effective draws per iteration. 
+We also compare both with [Stan]{.proglang}.
+
+Calls to `ideal()` use `v6`  by default. To use the earlier sampler, for example to reproduce results from an earlier release, add one argument:
 
 ```{r usage, eval = FALSE}
 ideal(s109)                          # v6
-ideal(s109, .backend = "classic")    # the sampler of earlier releases
+ideal(s109, .backend = "classic")    # as in earlier releases of ideal
 ```
 
 ## What is different
@@ -55,29 +65,73 @@ For legislator $i$ and roll call $j$ the model is
 $$ \Pr(y_{ij} = 1) = \Phi(x_i'\beta_j - \alpha_j), $$
 where $x_i$ is a $d$-dimensional ideal point, and $\beta_j$ and $\alpha_j$ are the
 discrimination and difficulty of roll call $j$. Both backends use data
-augmentation (Albert and Chib 1993): given latent responses $y^*_{ij}$, the
-updates for $x_i$ and $(\beta_j, \alpha_j)$ are linear regressions.
+augmentation (Albert and Chib 1993): given latent responses $y^*_{ij} = x_i'\beta_j - \alpha_j + \epsilon_{ij}$, $\epsilon_{ij} \sim N(0,1)$, the
+updates for $x_i$ and $(\beta_j, \alpha_j)$ rely on linear regressions and sampling from normals.
 
-Data augmentation is simple but can mix slowly. When nearly all of a
-legislator's votes are predictable, the latent responses carry far more
-information than the votes themselves do, so each update of $x_i$ given
-$y^*$ can move only a small fraction of a posterior standard deviation. The same is true of
-roll calls with near-perfect fit. v6 addresses this in three ways:
+Data augmentation is simple but the resulting Markov chain can mix slowly.  A vote that the model predicts with near certainty says little about exactly
+where $x_i$ lies. But the update for $x_i$ conditions on the latent response $y^*_{ij}$
+and doesn't distinguish between cases where the vote was a
+toss-up or a foregone conclusion.  The distribution of $x_i$ given $y^*$ is therefore narrower than the
+posterior distribution of $x_i$, and typically much narrower when nearly all of a
+legislator's votes are predictable.  It is also centered near the current value
+of $x_i$, which was used to generate $y^*$.  In these cases each update thus moves $x_i$ by only a small
+fraction of its posterior standard deviation, and successive draws are highly
+autocorrelated.  The same is true of
+roll calls with near-perfect fit. 
 
-1. **Metropolis updates that integrate out $y^*$.** Each $x_i$, and each
-   $(\beta_j, \alpha_j)$, also gets a random-walk Metropolis update based directly on
-   the probit likelihood. Proposals are tuned during burn-in
-   (Vihola 2012) and then held fixed.
+`v6` addresses this slow mixing in three ways:
+
+1. **Metropolis steps that integrate out $y^*$.** In `classic`, an iteration moves
+   each $x_i$ and each $(\beta_j, \alpha_j)$ with a single Gibbs step, conditional on $y^*$.
+   `v6` pairs that Gibbs step with a random-walk Metropolis step, which uses the probit
+   likelihood directly and so is not slowed by conditioning on $y^*$.  Both steps work with the same priors and likelihood and hence posterior density and can be run one after the other inside an iteration; only
+   the values at the end of the iteration count as a draw. The Metropolis proposal
+   densities are tuned during burn-in (Vihola 2012) and then held fixed.
 2. **Parameter expansion.** The latent responses for each roll call are
-   rescaled by a random factor (Liu and Wu 1999). This is skipped for roll calls with
-   non-zero prior means.
+   rescaled by a random factor (Liu and Wu 1999). The step assumes that the prior
+   for $(\beta_j, \alpha_j)$ is centered at zero, as it is by default, and is skipped
+   for any roll call where the user specifies a non-zero prior mean for either parameter.
 3. **A joint shift and rescaling**, when $d = 1$, of all ideal points and item
    parameters along the directions that leave the likelihood unchanged. This is skipped with
    `use.voter`.
 
-v6 also does less work per iteration. It draws a legislator's latent responses,
-uses them and discards them in one pass, rather than storing the whole
-matrix. The work can be shared across threads.
+`v6` retains data augmentation, with the Metropolis updates as additional steps,
+yet takes less time per iteration. It draws one legislator's latent
+responses at a time, uses them to update $x_i$, adds their contribution to the sums
+needed to update the item parameters, and then discards them, so the full matrix
+$y^*$ is never stored. The work can be shared across threads.
+
+Data augmentation can also be dropped altogether, leaving only the Metropolis steps and, when
+$d = 1$, the joint shift and rescaling:
+
+```{r noaugment, eval = FALSE}
+ideal(h117, .augment = FALSE)        # h117: a rollcall object for the 117th House
+```
+
+The posterior is the same. Each iteration takes 25 to 40 percent less time on one thread, but usually
+yields fewer effective draws. The table shows effective draws per second relative
+to the default, for the slower of the ideal points and the discrimination
+parameters (the 10th percentile of each); values above 1 favor `.augment = FALSE`.
+
+```{r augment-table, echo = FALSE}
+A <- readRDS(system.file("ideal-v6", "augment.rds", package = "pscl"))
+a <- A$summary[A$summary$threads == 1, ]
+rel <- function(data, d) {
+  z <- formatC(range(a$slowest[a$data %in% data & a$d == d]), format = "f", digits = 2)
+  paste(unique(z), collapse = " to ")
+}
+g <- list("115th, 116th and 117th Houses" = c("H115", "H116", "H117"),
+          "109th Senate" = "s109", "Supreme Court, 1994--97" = "sc9497")
+knitr::kable(data.frame(Data = names(g), sapply(g, rel, d = 1), sapply(g, rel, d = 2)),
+             row.names = FALSE, col.names = c("Data", "$d = 1$", "$d = 2$"), escape = FALSE)
+```
+
+So `.augment = FALSE` is worth using for one-dimensional models of recent Houses, where it is about 20 percent
+more efficient. In simulations with at least 50 legislators it was 3 to 18 percent more
+efficient when $d = 1$ and votes were highly predictable, but often 20 to 40 percent less efficient when they
+were only moderately predictable. It also relies entirely on proposals tuned during burn-in, and
+in one of our two-dimensional examples needed a longer burn-in than the default. These timings are from one
+thread of an `r A$host$cpu`.
 
 |                                   | classic              | v6                               |
 |:----------------------------------|:---------------------|:---------------------------------|
@@ -87,8 +141,11 @@ matrix. The work can be shared across threads.
 | Minimum burn-in                   | none imposed         | a few hundred, for tuning        |
 | Status                            | opt-in               | default                          |
 
-The two backends use different random number streams, so their draws differ even with the same
-`seed`.
+The same `seed` gives different draws under the two backends, because they are different
+algorithms and use random numbers differently. `classic` uses R's random number
+generator, which cannot safely be shared among threads. `v6` instead gives each legislator and each
+roll call its own stream from a fast generator, PCG32 (O'Neill 2014), seeded from R's
+generator. Results therefore depend on `seed` but not on the number of threads.
 
 ## An example: the Supreme Court
 
@@ -138,17 +195,16 @@ round(cbind(classic.mean = colMeans(xc), v6.mean = colMeans(xv),
             v6.ess = coda::effectiveSize(xv)), 2)
 ```
 
-These are the effective sample sizes from 1,000 saved draws, so 1,000 is about the most
-to expect. Several chains can be run in parallel, each with several threads:
+`ess` in the tables are effective sample sizes from 1,000 saved draws. Several chains can be run in parallel, each with several threads:
 
 ```{r chains, eval = FALSE}
 f <- ideal(s109, store.item = TRUE, n.chains = 4, mc.cores = 4, n.threads = 2,
            seed = 42, .backend = "v6")
 ```
 
-## Do the two agree?
+## Do the two backends agree?
 
-### Across options
+### Across options with simulated data 
 
 We simulated votes for 40 legislators on 50 roll calls, 12.5% of them missing,
 and ran six chains of 60,000 iterations after burn-in with each backend for a range of options. The table
@@ -426,32 +482,36 @@ qualifications:
 
 ## Recommendations
 
-* Use the default, v6, for new work. It matters most with large chambers, highly
+* Use the default, `v6`, for new work.  The gains are across the board, but matter most with large legislatures and/or voting agendas, highly
   polarized voting, or more than one dimension.
+* For a one-dimensional model of a large, highly polarized chamber, such as a recent U.S. House,
+  consider `.augment = FALSE`. Use several thousand burn-in iterations.
 * Set `burnin` to at least a few hundred iterations, and preferably more.
-* Run several chains, and check convergence on identified quantities. Look at the
-  slowest parameters, not just typical ones, and run longer if they fall short.
+* Run several chains, and check convergence on identified quantities. Inspect the
+  slowest converging parameters, not just typical ones, and run longer if they fall short.
 * Re-run any analysis that used `impute = TRUE` with an earlier version of
   **pscl**. A bug in the classic sampler, fixed in version 1.6.0, gave
   ideal points the wrong mean and variance. The default,
   `impute = FALSE`, was not affected.
-* Use `.backend = "classic"` to reproduce results from earlier releases. With v6, the same
+* Use `.backend = "classic"` to reproduce results from earlier releases. With `v6`, the same
   seed gives different draws from the same posterior.
 
 ## Reproducing the results
 
 The Supreme Court example is run when this vignette is built. The other results
-take hours, so they are stored with the package. The script that produced them is
+take hours (for the comparisons across algorithms and dimensions) and are stored with the package. The script that produced those results is
 
 ```{r script, eval = FALSE}
 system.file("ideal-v6", "benchmark.R", package = "pscl")
 ```
 
-The Stan programs and the scripts for that comparison are in
+The script for the comparison with `.augment = FALSE` is `augment.R`, in the same directory.
+
+The [Stan]{.proglang} programs and the scripts for that comparison are in
 `system.file("ideal-v6", "stan", package = "pscl")`. They need
 [CmdStan](https://mc-stan.org) and the **cmdstanr** package.
 
-`sc9497` and `s109` are included in the package. Votes for the 117th House are from
+`sc9497` and `s109` are included in the package. Votes for the 115th, 116th and 117th Houses are from
 [Voteview](https://voteview.com) (Lewis et al.).
 
 ## References
@@ -468,6 +528,9 @@ Voteview: Congressional Roll-Call Votes Database. https://voteview.com/
 
 Liu, Jun S. and Ying Nian Wu. 1999. Parameter Expansion for Data Augmentation. *Journal of
 the American Statistical Association* 94:1264--1274.
+
+O'Neill, Melissa E. 2014. PCG: A Family of Simple Fast Space-Efficient Statistically Good
+Algorithms for Random Number Generation. Technical Report HMC-CS-2014-0905, Harvey Mudd College.
 
 Vehtari, Aki, Andrew Gelman, Daniel Simpson, Bob Carpenter and Paul-Christian Bürkner. 2021.
 Rank-Normalization, Folding, and Localization: An Improved $\widehat{R}$ for Assessing Convergence
