@@ -46,7 +46,7 @@ This vignette compares two choices:
 
 * `v6`, the default since version 1.6.0, relies on Metropolis updates and parameter expansions that let the sampler move more freely through the parameter space.  This scheme is faster and mixes better than the earlier sampler.
 
-* `classic` is the sampler used by earlier releases, relying on data augmentation which makes that makes each iteration a series of easily implemented Gibbs sampling steps.   
+* `classic` is the sampler used by earlier releases, relying on data augmentation, which makes each iteration a series of easily implemented Gibbs sampling steps.   
 
 In the examples below, `v6` takes less time per iteration and, more
 importantly, produces many more effective draws per iteration. 
@@ -180,7 +180,7 @@ xc <- normalized(classic); xv <- normalized(v6)
 
 Trace plots for Justice Stevens show the difference:
 
-```{r trace, fig.alt = "Trace plots of the normalized ideal point for Justice Stevens. The classic chain wanders slowly; the v6 chain moves freely over its whole range."}
+```{r trace, fig.height = 3.2, fig.alt = "Trace plots of the normalized ideal point for Justice Stevens. The classic chain wanders slowly; the v6 chain moves freely over its whole range."}
 par(mfrow = c(1, 2), mar = c(4, 4, 2, 1), las = 1)
 yl <- range(xc[, "Stevens"], xv[, "Stevens"])
 plot(xc[, "Stevens"], type = "l", ylim = yl, main = "classic",
@@ -195,7 +195,7 @@ round(cbind(classic.mean = colMeans(xc), v6.mean = colMeans(xv),
             v6.ess = coda::effectiveSize(xv)), 2)
 ```
 
-`ess` in the tables are effective sample sizes from 1,000 saved draws. Several chains can be run in parallel, each with several threads:
+The `ess` columns are effective sample sizes from 1,000 saved draws. Several chains can be run in parallel, each with several threads:
 
 ```{r chains, eval = FALSE}
 f <- ideal(s109, store.item = TRUE, n.chains = 4, mc.cores = 4, n.threads = 2,
