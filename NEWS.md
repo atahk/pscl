@@ -51,6 +51,15 @@
   second for one-dimensional models of recent U.S. Houses, but was slower in
   most other settings, so the default is `TRUE`.
 
+* New `startvals = "svd"` option, for data with many subjects, such as
+  survey respondents or test-takers. It takes start values from the
+  principal components of the items, without forming a matrix with a row
+  and column for every subject. The default, `"eigen"`, now uses it when
+  there are more than 1,000 subjects; start values for smaller problems are
+  unchanged. For test data, where all items discriminate in the same
+  direction, it also gives much better start values than `"eigen"`. An
+  unrecognised `startvals` string is now an error.
+
 * New vignette, `vignette("ideal-v6")`, compares the `"classic"` and
   `"v6"` backends: agreement, mixing and speed on three sets of roll calls.
   It also compares both with Stan, on effective draws per second.

@@ -335,8 +335,11 @@ ideal <- function(object,
   options(warn=-1)
 
   if(!is.list(startvals)){
-    if(startvals=="eigen" | is.null(startvals)){
-      xstart <- x.startvalues(v,d=d,verbose=verbose)
+    if(is.null(startvals)) startvals <- "eigen"
+    if(!(startvals %in% c("eigen","svd","random")))
+      stop("startvals must be \"eigen\", \"svd\", \"random\" or a list\n")
+    if(startvals!="random"){
+      xstart <- x.startvalues(v,d=d,verbose=verbose,method=startvals)
       bstart <- b.startvalues(v,xstart,d=d,verbose=verbose)
       bstart <- ifelse(abs(bstart - bp) < 2/sqrt(bpv),
                        bstart,
@@ -741,7 +744,12 @@ summary.idealList <- function(object, ...) {
   invisible(object)
 }
 
-x.startvalues <- function(x,d,scale=TRUE,constraint=NULL,verbose=FALSE){
+x.startvalues <- function(x,d,scale=TRUE,constraint=NULL,verbose=FALSE,
+                          method="eigen",nmax=1000){
+  ## "eigen" needs an n by n matrix, so use "svd" for more than nmax subjects
+  if(method=="svd" || nrow(x)>nmax)
+    return(x.startvalues.svd(x,d,verbose=verbose))
+
   if(verbose)
     cat("will use eigen-decomposition method to get start values for ideal points...")
 
@@ -769,6 +777,34 @@ x.startvalues <- function(x,d,scale=TRUE,constraint=NULL,verbose=FALSE){
   if(verbose)
     cat("done\n")
   return(v)
+}
+
+## Start values for many subjects: principal component scores from the
+## correlations between votes (items), scaled to unit variance. The largest
+## matrix formed, other than z, is min(n,m) by min(n,m). Subjects' means are not
+## removed, as they are by "eigen": if all items discriminate in the same
+## direction, as in a test, they carry most of the information about x.
+x.startvalues.svd <- function(x,d,verbose=FALSE){
+  if(verbose)
+    cat("will use principal components of the votes to get start values for ideal points...")
+  n <- nrow(x)
+  rmean <- rowMeans(x,na.rm=TRUE)
+  z <- unname(x) - rep(colMeans(x,na.rm=TRUE),each=n)
+  s <- sqrt(colMeans(z^2,na.rm=TRUE))
+  z <- z/rep(ifelse(is.finite(s) & s>1e-8,s,Inf),each=n)
+  z[is.na(z)] <- 0                    ## missing votes: at the item's mean
+  if(ncol(z)<=n)
+    v <- z %*% eigen(crossprod(z),symmetric=TRUE)$vectors[,1:d,drop=FALSE]
+  else
+    v <- eigen(tcrossprod(z),symmetric=TRUE)$vectors[,1:d,drop=FALSE]
+  for(k in 1:d){
+    sdk <- sd(v[,k])
+    if(is.finite(sdk) && sdk>1e-8) v[,k] <- v[,k]/sdk
+    if(isTRUE(sum(v[,k]*rmean,na.rm=TRUE)<0)) v[,k] <- -v[,k]
+  }
+  if(verbose)
+    cat("done\n")
+  v
 }
 
 probit <- function(y,x){

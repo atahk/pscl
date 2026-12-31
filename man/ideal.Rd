@@ -93,7 +93,7 @@ ideal(object, codes = object$codes,
 
   \item{startvals}{either a string naming a method for generating start
     values, valid options are \code{"eigen"} (the default),
-    \code{"random"} or a \code{list} containing start values for
+    \code{"svd"}, \code{"random"} or a \code{list} containing start values for
     legislators' ideal points and item parameters.  See Details.}
 
   \item{store.item}{\code{\link{logical}}, whether item discrimination
@@ -268,9 +268,19 @@ ideal(object, codes = object$codes,
   The default \code{eigen} method generates extremely good start
   values for low-dimensional models fit to recent U.S. congresses,
   where high rates of party line voting result in excellent fits from
-  low dimensional models.  The \code{eigen} method may be
-  computationally expensive or lead to memory errors for
-  \code{rollcall} objects with large numbers of legislators.
+  low dimensional models.
+
+  The \code{svd} method is for data with many subjects, such as survey
+  respondents or test-takers.  The start values are subjects' scores on
+  the first \code{d} principal components of the votes (items), each
+  centered and scaled, with missing votes set to zero after centering.
+  The scores are scaled to have unit variance.  This does not require a
+  \code{n}-by-\code{n} matrix.  Nor does it subtract subjects' means, as
+  \code{eigen} does; when all items discriminate in the same direction,
+  as in a test of ability, those means carry most of the information
+  about the latent trait, and \code{svd} gives much better start values.
+  When there are more than 1,000 subjects, \code{eigen} is slow and needs
+  a lot of memory, and so \code{svd} is used in its place.
 
   The \code{random} method generates start values via iid sampling
   from a N(0,1) density, via \code{\link{rnorm}}, imposing any

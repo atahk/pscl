@@ -99,6 +99,28 @@ stopifnot(nrow(g) == dim(a$x)[1],
           max(abs(g[, 1 + 1:n] - a$x[, , 1])) < 1e-5,
           max(abs(g[, 1 + n + 1:(2*a$m)] - matrix(a$beta, nrow(g)))) < 1e-5)
 
+## 4a. start values: "svd" recovers the latent trait when all items discriminate
+##     in the same direction, and replaces "eigen" for more than 1,000 subjects
+local({
+  sv <- pscl:::x.startvalues
+  set.seed(1)
+  sim <- function(x, m) matrix(rbinom(length(x)*m, 1, pnorm(outer(x, runif(m, 0.5, 1.5)))), length(x))
+  for (nm in list(c(200, 60), c(60, 200))) {     # n > m and n < m
+    x <- rnorm(nm[1]); y <- sim(x, nm[2])
+    stopifnot(cor(sv(y, 1, method = "svd"), x) > 0.9)
+    y[sample(length(y), length(y)/2)] <- NA
+    s <- sv(y, 2, method = "svd")
+    stopifnot(cor(s[, 1], x) > 0.8, all.equal(apply(s, 2, sd), c(1, 1)))
+  }
+  y <- sim(rnorm(1001), 20)
+  y[1, ] <- 1; y[2, ] <- NA; y[, 1] <- 1         # rows and a column with no information
+  stopifnot(identical(sv(y, 1), sv(y, 1, method = "svd")), all(is.finite(sv(y, 1))))
+  f <- ideal(rollcall(sim(rnorm(1500), 20)), maxiter = 100, burnin = 50, thin = 10, store.item = TRUE)
+  stopifnot(all(is.finite(f$x)), all(is.finite(f$beta)))
+  bad <- try(ideal(rollcall(y), startvals = "nonsense"), silent = TRUE)
+  stopifnot(inherits(bad, "try-error"))
+})
+
 if (identical(Sys.getenv("NOT_CRAN"), "true")) {
 
   ## 5. v5 and v6 agree with classic on normalized posterior means and SDs
