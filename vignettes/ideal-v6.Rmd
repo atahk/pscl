@@ -16,6 +16,12 @@ vignette: >
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4)
 R <- readRDS(system.file("ideal-v6", "results.rds", package = "pscl"))
+## 117th House: agreement and R-hat, and effective sample sizes for classic, are from longer runs
+L <- readRDS(system.file("ideal-v6", "h117.rds", package = "pscl"))
+short <- R$rhat[R$rhat$data == "H117" & R$rhat$backend == "classic", ]
+for (k in c("agree", "rhat")) R[[k]] <- rbind(R[[k]][R[[k]]$data != "H117", ], L[[k]])
+R$ess <- rbind(R$ess[!(R$ess$data == "H117" & R$ess$backend == "classic" & R$ess$what != "raw"), ],
+               L$ess[L$ess$backend == "classic", ])
 label <- c(sc9497 = "Supreme Court, 1994--97", s109 = "109th Senate", H117 = "117th House")
 sets <- names(label)
 E <- function(data, d, backend, what, col = "median")
@@ -231,7 +237,9 @@ under v6. Included legislators are not affected.
 
 ### On real roll calls
 
-We ran four chains with each backend on three data sets, with one and two dimensions.
+We ran several chains with each backend on three data sets, with one and two dimensions. There were
+four of each, except that for the 117th House classic had eight much longer chains: 300,000 iterations
+each, after a burn-in of 50,000.
 Ideal points are compared after removing everything the
 likelihood cannot identify: each draw is centered, transformed to have identity
 covariance, and rotated to a common reference.
@@ -244,36 +252,26 @@ knitr::kable(data.frame(label[a$data], a$d, a$rms, a$max, rr("classic"), rr("v6"
   "Largest difference", "Largest R-hat, classic", "Largest R-hat, v6"))
 ```
 
-The Court and Senate results agree closely. Those for the 117th House
-do not, because the classic chains have not converged: their R-hat statistics
-(over ideal points, discriminations and fitted values) reach
-`r formatC(max(rh(1, "classic"), rh(2, "classic")), format = "f", digits = 1)`.
+The two backends agree on all three data sets: the differences are no larger than Monte Carlo error
+would produce. The largest R-hat is over ideal points, discriminations and fitted values.
 
-To check that classic is the one at fault, we ran it for 25,000
-iterations, without discarding any, from two starting points: its default, and
-a draw from v6. We also ran v6 from random ideal points. The table shows the root
-mean square distance, in posterior standard deviations, between mean ideal points
-in successive fifths of each run and those from the four original v6 chains.
-
-```{r drift, echo = FALSE}
-z <- R$drift; z <- z[order(z$d, match(z$kind, c("cold", "warm", "rand"))), ]
-knitr::kable(data.frame(z$d, c(cold = "classic, default start", warm = "classic, started from v6",
-  rand = "v6, random start")[z$kind], z$chains, z[paste0("f", 1:5)]), digits = 2, row.names = FALSE,
-  col.names = c("d", "Run", "Chains", "First fifth", "Second", "Third", "Fourth", "Last"))
-```
-
-From its default start, classic drifts towards the v6 answer throughout the first part of the run and is
-still short of it at the end. Started from v6 draws, it shows no trend, and
-stays as close as its small effective sample size allows. v6 reaches the
-same answer from random starting points. Standard practice with classic --
-the default 10,000 iterations -- would not be adequate for data like these.
+The 117th House needs those long classic runs. On nearly half of its roll calls the
+parties opposed each other, with at least 90 percent of each voting together, and data augmentation moves
+slowly when votes are so predictable. In an earlier comparison, four classic chains
+of 20,000 iterations, after a burn-in of 5,000, had R-hat statistics as large as
+`r formatC(max(short$max[short$d == 1]), format = "f", digits = 1)` with $d = 1$. The largest were mostly for the
+discriminations of party-line votes: once a vote divides the parties almost perfectly, the data
+say only that its discrimination is large, not how large. The R-hat statistics for ideal points
+in the same runs were at most
+`r formatC(max(short$max[short$d == 1 & short$what == "x"]), format = "f", digits = 1)`. Classic's
+default of 10,000 iterations is not enough for data like these. The v6 chains that match the long classic runs had 40,000 iterations
+after a burn-in of 5,000.
 
 ## Effective sample size
 
 Effective draws per 10,000 iterations, as the median over parameters with the 10th
 percentile in parentheses. All quantities are identified, as described above.
-For classic on the 117th House we use the chains started from v6 draws, since those from
-the default start had not converged. With so few effective draws, these values are rough.
+For classic on the 117th House they come from the eight long chains.
 
 ```{r ess, echo = FALSE}
 g <- expand.grid(backend = c("classic", "v6"), d = 1:2, data = sets, stringsAsFactors = FALSE)
@@ -336,8 +334,7 @@ cores for chains first, and add threads only if cores are left over.
 ### Effective draws per second
 
 What matters in practice is the number of effective draws in a given time. This table
-shows how many times more v6 produces than classic, on one thread. The figures for the 117th House are orders of magnitude rather than precise ratios,
-because classic's effective sample sizes there are so small.
+shows how many times more v6 produces than classic, on one thread.
 
 ```{r gain, echo = FALSE}
 g <- expand.grid(d = 1:2, data = sets, stringsAsFactors = FALSE)
@@ -422,7 +419,8 @@ three data sets, posterior means from v6 and from Stan's probit model never diff
 that Monte Carlo error predicts (root mean square $z$ statistics between
 `r formatC(min(sa$z), format = "f", digits = 2)` and `r formatC(max(sa$z), format = "f", digits = 2)`;
 the statistics within a run are correlated, so some variation around one is expected).
-On the 117th House, where v6 and classic disagree, Stan agrees with v6.
+The classic chains timed here for the 117th House were too short to converge (20,000 iterations after a
+burn-in of 5,000), so the tables below give no figure for them. Longer classic runs agree with v6, as shown above.
 
 ### The slowest parameters
 
@@ -505,7 +503,8 @@ take hours (for the comparisons across algorithms and dimensions) and are stored
 system.file("ideal-v6", "benchmark.R", package = "pscl")
 ```
 
-The script for the comparison with `.augment = FALSE` is `augment.R`, in the same directory.
+In the same directory, `h117.R` is the script for the long runs on the 117th House, and `augment.R` is the one for
+the comparison with `.augment = FALSE`.
 
 The [Stan]{.proglang} programs and the scripts for that comparison are in
 `system.file("ideal-v6", "stan", package = "pscl")`. They need
