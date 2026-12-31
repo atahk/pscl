@@ -1,9 +1,20 @@
 ## Rscript collect.R <outdir> <file.rds> [H117_votes.ord]
-## Reduces the res-*.rds files written by run.R to what vignette("ideal-v6") uses.
+## Reduces the files written by run.R to what vignette("ideal-v6") uses. Where run.R has measured the cost per
+## iteration or gradient on an idle machine (cost-*.rds), times are work done x that cost.
 if (nzchar(Sys.getenv("PSCL_LIB"))) .libPaths(c(Sys.getenv("PSCL_LIB"), .libPaths()))
 suppressPackageStartupMessages(library(pscl))
 a <- commandArgs(TRUE); h117 <- grep("\\.ord$", a, value = TRUE)
 R <- lapply(list.files(a[1], "^res-.*rds$", full.names = TRUE), readRDS)
+cost <- do.call(rbind, lapply(list.files(a[1], "^cost-.*rds$", full.names = TRUE), function(f) as.data.frame(readRDS(f)[c("data", "d", "method", "rep", "unit", "setup")])))
+idle <- function(z) {
+  k <- cost[cost$data == z$data & cost$d == z$d & cost$method == z$method, ]; if (is.null(k) || !nrow(k)) return(z)
+  z$raw <- z$time; u <- median(k$unit)
+  if (z$method %in% c("classic", "v6")) { N <- z$L[1:2]; one <- (median(k$setup) + sum(N)*u)*N/sum(N)
+    z$time[] <- rep(one, each = nrow(z$time)) }
+  else z$time <- z$time*u/max(z$time[, "sampling"]/z$grads)
+  z
+}
+R <- lapply(R, idle)
 votes <- function(nm) { e <- new.env(); if (nm != "H117") data(list = nm, package = "pscl", envir = e)
   capture.output({
     rc <- switch(nm, sc9497 = rollcall(e$sc9497$votes, legis.names = rownames(e$sc9497$votes)), s109 = e$s109,
@@ -27,7 +38,15 @@ agree <- do.call(rbind, lapply(R, function(z) if (z$method %in% c("v6", "classic
 iters <- unique(do.call(rbind, lapply(R, function(z) data.frame(data = z$data, method = sub("logit", "", z$method), burnin = z$L[1], kept = z$L[2], thin = z$L[3]))))
 cs <- Sys.getenv("CMDSTAN")
 v <- if (nzchar(cs)) sub(".*:= *", "", grep("^CMDSTAN_VERSION", readLines(file.path(cs, "makefile")), value = TRUE)[1]) else cmdstanr::cmdstan_version()
-out <- list(runs = runs, agree = agree, iters = iters, date = as.character(Sys.Date()),
+## calculated and directly measured times of the same runs on an idle machine
+check <- do.call(rbind, lapply(list.files(a[1], "^chk-.*rds$", full.names = TRUE), function(f) { z <- readRDS(f); w <- idle(z)
+  data.frame(data = z$data, d = z$d, method = z$method, measured = max(rowSums(z$time)), calculated = max(rowSums(w$time))) }))
+slowdown <- do.call(rbind, lapply(R, function(z) if (!is.null(z$raw)) data.frame(data = z$data, d = z$d, method = z$method, rep = z$rep,
+  loaded = max(rowSums(z$raw)), idle = max(rowSums(z$time)))))
+out <- list(cost = cost, check = check, slowdown = slowdown, runs = runs, agree = agree, iters = iters, date = as.character(Sys.Date()),
             cmdstan = v, posterior = as.character(packageVersion("posterior")))
 saveRDS(out, a[2], version = 2)
-options(width = 190); print(runs[runs$what %in% c("x", "item"), ], digits = 3, row.names = FALSE); print(agree, digits = 2, row.names = FALSE); str(out[4:6])
+options(width = 190); print(runs[runs$what %in% c("x", "item"), ], digits = 3, row.names = FALSE); print(agree, digits = 2, row.names = FALSE); print(cost, digits = 3, row.names = FALSE)
+if (!is.null(check)) { check$ratio <- check$calculated/check$measured; print(check, digits = 3, row.names = FALSE) }
+if (!is.null(slowdown)) print(slowdown, digits = 3, row.names = FALSE)
+str(out[c("date", "cmdstan", "posterior")])

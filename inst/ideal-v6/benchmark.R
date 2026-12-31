@@ -17,6 +17,7 @@
 ##   https://voteview.com/static/data/out/votes/H117_votes.ord
 ## and is omitted if no file is given. Requires the coda package.
 
+if (nzchar(Sys.getenv("PSCL_LIB"))) .libPaths(c(Sys.getenv("PSCL_LIB"), .libPaths()))
 suppressPackageStartupMessages(library(pscl))
 args <- commandArgs(TRUE)
 mode <- args[1]; out <- args[2]
@@ -270,7 +271,7 @@ collect <- function() {
   print(drift, digits = 2); print(agree, digits = 2); print(opt, digits = 3)
 }
 
-switch(mode, timing = timing(), options = options1(args[3]),
+switch(mode, timing = timing(as.integer(Sys.getenv("REPS", "5"))), options = options1(args[3]),
        chain = chain(args[3], as.integer(args[4]), args[5], as.integer(args[6])),
        start = start(args[3], as.integer(args[4]), as.integer(args[5])),
        collect = collect(), stop("unknown mode"))
