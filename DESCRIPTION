@@ -1,6 +1,6 @@
 Package: pscl
 Version: 1.6.0
-Date: 2026-12-26
+Date: 2027-01-01
 Title: Political Science Computational Laboratory
 Authors@R: c(
   person("Simon", "Jackman",
