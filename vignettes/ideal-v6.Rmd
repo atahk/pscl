@@ -423,8 +423,8 @@ With $d = 1$ this is the familiar mean zero, unit variance normalization, with t
 dimension is positive. With $d = 2$ neither the direction nor the length of the axes has any substantive meaning. A weak second
 dimension is stretched to have the same variance as the first, so its weakness shows up elsewhere: its discriminations
 are small, and the legislators' positions on it are estimated much less precisely. Which parameter mixes slowest can
-therefore depend on the normalization. The fitted values $x_i'\beta_j - \alpha_j$ do not, so we also report
-performance with respect to these quantities.
+therefore depend on the normalization. The fitted values $x_i'\beta_j - \alpha_j$ are invariant to normalisation of the ideal points and item parameters; thus we also report
+performance with respect to the fitted values.
 
 ### Same answers
 
