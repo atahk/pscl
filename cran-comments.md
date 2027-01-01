@@ -10,7 +10,7 @@ The main change is a new default sampler in `ideal()`. The earlier one is availa
 ## Maintainer address
 
 My address has changed from simon.jackman@sydney.edu.au to simon.jackman@canberra.edu.au, as my
-affiliation has changed. Both addresses work, and I can confirm the change from the old one.
+affiliation has changed. I have confirmed the change in a separate email from the old address.
 
 ## Test environments
 
