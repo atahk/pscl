@@ -15,6 +15,7 @@ affiliation has changed. Both addresses work, and I can confirm the change from 
 ## Test environments
 
 * macOS (arm64), R-devel, `R CMD check --as-cran`
+* win-builder: R 4.6.2 and R-devel
 * R-hub: Linux, Windows and macOS (arm64) with R-devel; Ubuntu with R-release; clang-asan; clang-ubsan; rchk; valgrind
 
 ## R CMD check results
