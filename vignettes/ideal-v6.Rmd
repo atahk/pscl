@@ -415,11 +415,16 @@ matrix $A$, and the item parameters are adjusted to match. So each draw is norma
 3. rotate or reflect them to be as close as possible to a fixed reference (orthogonal
    Procrustes), the same one for every method.
 
-The inverse transformation is applied to the item parameters. With $d = 1$ this is the familiar
-mean zero, unit variance normalization. With $d = 2$ the axes have no substantive meaning, and
-a weak second dimension is given the same variance as the first, so its weakness shows up in
-the discriminations. Which parameter is slowest can depend on the normalization. The fitted values
-$x_i'\beta_j - \alpha_j$ cannot, so we report them as well.
+The reference is the set of posterior mean ideal points from a short, separate run of `v6`, itself centered and transformed as in
+steps 1 and 2; for each draw, step 3 finds the rotation or reflection that minimizes the sum of squared distances between the
+legislators' ideal points and their positions in the reference. The inverse of the whole transformation is applied to the item parameters.
+
+With $d = 1$ this is the familiar mean zero, unit variance normalization, with the reference settling which end of the
+dimension is positive. With $d = 2$ neither the direction nor the length of the axes has any substantive meaning. A weak second
+dimension is stretched to have the same variance as the first, so its weakness shows up elsewhere: its discriminations
+are small, and the legislators' positions on it are estimated much less precisely. Which parameter mixes slowest can
+therefore depend on the normalization. The fitted values $x_i'\beta_j - \alpha_j$ do not, so we also report
+performance with respect to these quantities.
 
 ### Same answers
 
